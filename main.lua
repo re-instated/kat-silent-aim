@@ -1,4 +1,4 @@
--- KAT Silent Aim - fixed cf.RayCast(origin, targetPos, maxDist, params) + preserved returns
+-- KAT Silent Aim - accurate while moving, torso offset, fresh target per shot
 if not game:IsLoaded() then game.Loaded:Wait(); end
 
 local Players = game:GetService("Players")
@@ -46,16 +46,18 @@ local wallParams = RaycastParams.new()
 wallParams.FilterType = Enum.RaycastFilterType.Exclude
 wallParams.IgnoreWater = true
 
-local function isWallBlocked(targetPart, targetChar)
+local function isWallBlocked(targetPart, targetChar, origin)
     if not getgenv().kat_sa_wallcheck then return false end
     local char = plr.Character
     if not char or not targetPart then return false end
-    local originPart = char:FindFirstChild("Head") or char:FindFirstChild("HumanoidRootPart")
-    if not originPart then return false end
+    local originPos = origin or (char:FindFirstChild("Head") and char.Head.Position) or (char:FindFirstChild("HumanoidRootPart") and char.HumanoidRootPart.Position)
+    if not originPos then return false end
+
     wallParams.FilterDescendantsInstances = {char, targetChar, workspace:FindFirstChild("WorldIgnore")}
-    local dir = targetPart.Position - originPart.Position
+    local dir = targetPart.Position - originPos
     if dir.Magnitude < 1 then return false end
-    local result = workspace:Raycast(originPart.Position, dir, wallParams)
+
+    local result = workspace:Raycast(originPos, dir, wallParams)
     if result and not result.Instance:IsDescendantOf(targetChar) then
         return true
     end
@@ -65,9 +67,9 @@ end
 local cachedTarget = nil
 local lastCheck = 0
 
-local function getTarget(forceRefresh)
+local function getTarget(forceRefresh, origin)
     local now = os.clock()
-    if not forceRefresh and (now - lastCheck < 0.08) then
+    if not forceRefresh and (now - lastCheck < 0.02) then
         return cachedTarget
     end
     lastCheck = now
@@ -86,7 +88,7 @@ local function getTarget(forceRefresh)
                     if onScreen then
                         local dist = (Vector2.new(pos.X, pos.Y) - mouse).Magnitude
                         if dist < bestDist then
-                            if not isWallBlocked(part, char) then
+                            if not isWallBlocked(part, char, origin) then
                                 best = part
                                 bestDist = dist
                             end
@@ -134,7 +136,7 @@ RunService.RenderStepped:Connect(function(dt)
     if tracer then
         local t = nil
         if getgenv().kat_sa_enabled or getgenv().kat_sa_fov_toggle then
-            t = getTarget()
+            t = getTarget(true)
         end
         if t then
             local pos, onScreen = cam:WorldToViewportPoint(t.Position)
@@ -254,11 +256,23 @@ if ok and guiObj then
                     cf.RayCast = function(origin, targetPos, maxDist, params)
                         if getgenv().kat_sa_enabled then
                             local char = plr.Character
-                            if char and char:FindFirstChildOfClass("Tool") then
-                                local t = getTarget(false)
-                                if t then
-                                    -- arg2 is target world position, NOT direction
-                                    return oldRayCast(origin, t.Position, maxDist, params)
+                            local head = char and (char:FindFirstChild("Head") or char:FindFirstChild("HumanoidRootPart"))
+                            if head and typeof(origin) == "Vector3" and typeof(targetPos) == "Vector3" then
+                                local nearSelf = (origin - head.Position).Magnitude < 10
+                                local dir = targetPos - origin
+                                local camCF = cam.CFrame
+                                local isCamRay = (origin - camCF.Position).Magnitude < 2 and dir.Magnitude > 0 and dir.Unit:Dot(camCF.LookVector) > 0.95
+
+                                if nearSelf and not isCamRay then
+                                    local t = getTarget(true, origin)
+                                    if t then
+                                        local aimPos = t.Position
+                                        -- Slight downward offset for torso/HRP to avoid hitting head collider first
+                                        if getgenv().kat_sa_part == "HumanoidRootPart" or getgenv().kat_sa_part == "Torso" then
+                                            aimPos = aimPos - Vector3.new(0, 0.4, 0)
+                                        end
+                                        return oldRayCast(origin, aimPos, maxDist, params)
+                                    end
                                 end
                             end
                         end

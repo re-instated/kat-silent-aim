@@ -18,6 +18,14 @@ local UIS: UserInputService = cloneref(game:GetService("UserInputService"));
 local plr = Players.LocalPlayer;
 local cam = workspace.CurrentCamera;
 
+-- ============================================
+-- ENSURE DEFAULT CONFIG KEYS EXIST BEFORE UI LOADS
+-- ============================================
+getgenv().sneeky_silent_aim = (getgenv().sneeky_silent_aim == nil) and true or getgenv().sneeky_silent_aim;
+getgenv().sneeky_silent_aim_part = getgenv().sneeky_silent_aim_part or "HumanoidRootPart";
+getgenv().sneeky_fov_size = getgenv().sneeky_fov_size or 300;
+getgenv().sneeky_fov_toggle = (getgenv().sneeky_fov_toggle == nil) and true or getgenv().sneeky_fov_toggle;
+
 -- TARGET PART SELECTION
 -- Set via: getgenv().sneeky_silent_aim_part = "Head" / "Torso" / "UpperTorso" / "HumanoidRootPart"
 local function resolveTargetPart(char: Model): BasePart?
@@ -45,8 +53,12 @@ end;
 
 local cf = nil;
 do
-    local s, r = pcall(require, plr.PlayerGui.GameUI.ClientMaster.CommonFunctions);
-    if s then cf = r else warn("[Sneeky] CommonFunctions require failed: " .. tostring(r)); end;
+    if plr.PlayerGui:FindFirstChild("GameUI") and plr.PlayerGui.GameUI:FindFirstChild("ClientMaster") and plr.PlayerGui.GameUI.ClientMaster:FindFirstChild("CommonFunctions") then
+        local s, r = pcall(require, plr.PlayerGui.GameUI.ClientMaster.CommonFunctions);
+        if s then cf = r else warn("[Sneeky] CommonFunctions require failed: " .. tostring(r)); end;
+    else
+        warn("[Sneeky] GameUI.ClientMaster.CommonFunctions not found");
+    end;
 end;
 
 local rp = RaycastParams.new();
@@ -72,7 +84,7 @@ local isVisible = function(part: BasePart, origin: Vector3): (boolean, Instance?
     return false, result.Instance;
 end;
 
--- FIXED: no longer gated by sneeky_silent_aim, so tracer draws when FOV toggle is on
+-- FIXED: no longer gated by sneeky_silent_aim so tracer draws when FOV toggle is on
 local getTarget = function(origin: Vector3)
     local cPart, cDistance = nil, getgenv().sneeky_fov_size or 300;
 
@@ -114,7 +126,6 @@ local getTarget = function(origin: Vector3)
 end;
 
 -- Load UI with mCenter=true so FOV circle + tracer start from screen center
--- CHANGE THIS URL to your repo:
 local UI_URL = "https://raw.githubusercontent.com/re-instated/kat-silent-aim/main/silent_aim_ui.lua";
 pcall(function()
     loadstring(game:HttpGet(UI_URL))()(getgenv().sneeky_fov_size or 300, getTarget, true);

@@ -1,4 +1,4 @@
--- KAT Silent Aim - accurate while moving, torso offset, fresh target per shot
+-- KAT Silent Aim - improved Wall Check + Sneeky-style FOV/Target Tracer
 if not game:IsLoaded() then game.Loaded:Wait(); end
 
 local Players = game:GetService("Players")
@@ -46,19 +46,40 @@ local wallParams = RaycastParams.new()
 wallParams.FilterType = Enum.RaycastFilterType.Exclude
 wallParams.IgnoreWater = true
 
+-- Improved wall check: tests selected part + body center, excludes local/target/ignored
 local function isWallBlocked(targetPart, targetChar, origin)
     if not getgenv().kat_sa_wallcheck then return false end
     local char = plr.Character
-    if not char or not targetPart then return false end
-    local originPos = origin or (char:FindFirstChild("Head") and char.Head.Position) or (char:FindFirstChild("HumanoidRootPart") and char.HumanoidRootPart.Position)
-    if not originPos then return false end
+    if not char or not targetPart or not targetChar then return false end
 
-    wallParams.FilterDescendantsInstances = {char, targetChar, workspace:FindFirstChild("WorldIgnore")}
+    local originPos = origin
+    if typeof(originPos) ~= "Vector3" then
+        local h = char:FindFirstChild("Head") or char:FindFirstChild("HumanoidRootPart")
+        originPos = h and h.Position or cam.CFrame.Position
+    end
+
+    wallParams.FilterDescendantsInstances = {
+        char,
+        targetChar,
+        cam,
+        workspace:FindFirstChild("WorldIgnore")
+    }
+
+    -- Test selected part first
     local dir = targetPart.Position - originPos
     if dir.Magnitude < 1 then return false end
-
-    local result = workspace:Raycast(originPos, dir, wallParams)
-    if result and not result.Instance:IsDescendantOf(targetChar) then
+    local res = workspace:Raycast(originPos, dir, wallParams)
+    if res and not res.Instance:IsDescendantOf(targetChar) then
+        -- If selected part is blocked, also check HRP/UpperTorso (sometimes limb/head is blocked but torso is visible)
+        local fallback = targetChar:FindFirstChild("HumanoidRootPart") or targetChar:FindFirstChild("UpperTorso") or targetChar:FindFirstChild("Torso")
+        if fallback and fallback ~= targetPart then
+            local dir2 = fallback.Position - originPos
+            local res2 = workspace:Raycast(originPos, dir2, wallParams)
+            if res2 and not res2.Instance:IsDescendantOf(targetChar) then
+                return true -- both blocked
+            end
+            return false -- torso is visible, allow aim
+        end
         return true
     end
     return false
@@ -103,52 +124,70 @@ local function getTarget(forceRefresh, origin)
     return best
 end
 
--- Drawing
+-- ============================================
+-- SNEeky-STYLE FOV + TARGET TRACER
+-- ============================================
 local hasDrawing = pcall(function() local x = Drawing.new("Circle"); x:Remove() end)
-local fovCircle, tracer
+local fovCircle, tracerLine, targetNameText
 if hasDrawing then
     fovCircle = Drawing.new("Circle")
     fovCircle.Thickness = 1.5
     fovCircle.Color = Color3.fromRGB(0, 255, 0)
     fovCircle.Filled = false
+    fovCircle.Transparency = 1
+    fovCircle.NumSides = 256
     fovCircle.Visible = false
 
-    tracer = Drawing.new("Line")
-    tracer.Thickness = 1.5
-    tracer.Color = Color3.fromRGB(255, 255, 0)
-    tracer.Transparency = 0.6
-    tracer.Visible = false
+    tracerLine = Drawing.new("Line")
+    tracerLine.Thickness = 2
+    tracerLine.Color = Color3.fromRGB(255, 255, 0)
+    tracerLine.Transparency = 0.5
+    tracerLine.Visible = false
 end
 
 local renderAcc = 0
 RunService.RenderStepped:Connect(function(dt)
     renderAcc = renderAcc + dt
-    if renderAcc < 0.03 then return end
+    if renderAcc < 0.02 then return end
     renderAcc = 0
 
     local mouse = UserInputService:GetMouseLocation()
+
     if fovCircle then
         fovCircle.Visible = getgenv().kat_sa_fov_toggle
         fovCircle.Position = mouse
         fovCircle.Radius = getgenv().kat_sa_fov
     end
 
-    if tracer then
+    if tracerLine then
         local t = nil
         if getgenv().kat_sa_enabled or getgenv().kat_sa_fov_toggle then
             t = getTarget(true)
         end
-        if t then
+
+        if t and (getgenv().kat_sa_fov_toggle or getgenv().kat_sa_enabled) then
             local pos, onScreen = cam:WorldToViewportPoint(t.Position)
             if onScreen then
-                tracer.From = mouse
-                tracer.To = Vector2.new(pos.X, pos.Y)
-                tracer.Visible = getgenv().kat_sa_fov_toggle
+                local screenPoint = Vector2.new(pos.X, pos.Y)
+                tracerLine.From = mouse
+                tracerLine.To = screenPoint
+                tracerLine.Visible = true
+                -- Green when targeting, yellow-red otherwise (Sneeky colorSet behavior)
+                if t and t.Name == getgenv().kat_sa_part then
+                    tracerLine.Color = Color3.fromRGB(0, 255, 0)
+                else
+                    tracerLine.Color = Color3.fromRGB(255, 255, 0)
+                end
+                if fovCircle then
+                    fovCircle.Color = Color3.fromRGB(0, 255, 0)
+                end
             else
-                tracer.Visible = false
+                tracerLine.Visible = false
+                if fovCircle then fovCircle.Color = Color3.fromRGB(255, 0, 0) end
             end
         else
-            tracer.Visible = false
+            tracerLine.Visible = false
+            if fovCircle then fovCircle.Color = Color3.fromRGB(255, 0, 0) end
         end
     end
 end)
@@ -267,7 +306,6 @@ if ok and guiObj then
                                     local t = getTarget(true, origin)
                                     if t then
                                         local aimPos = t.Position
-                                        -- Slight downward offset for torso/HRP to avoid hitting head collider first
                                         if getgenv().kat_sa_part == "HumanoidRootPart" or getgenv().kat_sa_part == "Torso" then
                                             aimPos = aimPos - Vector3.new(0, 0.4, 0)
                                         end

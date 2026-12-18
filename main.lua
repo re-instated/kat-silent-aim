@@ -239,50 +239,72 @@ end)
 -- ============================================
 -- SAFE HOOKS: NO __namecall AT ALL
 -- ============================================
+local hookedRayCast = false
+
 local ok, guiObj = pcall(function() return plr.PlayerGui.GameUI end)
 if ok and guiObj then
     local cm = guiObj:FindFirstChild("ClientMaster")
     if cm then
-        -- Hook CommonFunctions.RayCast safely
         local cfScript = cm:FindFirstChild("CommonFunctions")
         if cfScript then
             local s, cf = pcall(require, cfScript)
-            if s and type(cf) == "table" and type(cf.RayCast) == "function" then
-                local oldRayCast = cf.RayCast
-                cf.RayCast = function(origin, direction, ...)
-                    if getgenv().kat_sa_enabled then
-                        local char = plr.Character
-                        local hasTool = char and char:FindFirstChildOfClass("Tool") ~= nil
-                        if hasTool and typeof(origin) == "Vector3" and typeof(direction) == "Vector3" then
-                            local t = getTarget(false)
-                            if t then
-                                return oldRayCast(origin, (t.Position - origin).Unit * direction.Magnitude, ...)
+            if s and type(cf) == "table" then
+                -- List keys once so we know what's actually in CommonFunctions
+                print("[KAT_SA] CommonFunctions keys:")
+                for k, v in pairs(cf) do
+                    print("  ", k, typeof(v))
+                end
+
+                if type(cf.RayCast) == "function" then
+                    local oldRayCast = cf.RayCast
+                    local printed = false
+                    cf.RayCast = function(...)
+                        if not printed then
+                            printed = true
+                            local args = {...}
+                            print("=== cf.RayCast called === nargs:", #args)
+                            for i, v in ipairs(args) do
+                                print("  arg", i, typeof(v), tostring(v))
+                            end
+                            local ok2, res = pcall(oldRayCast, ...)
+                            print("  returned:", ok2, typeof(res), tostring(res))
+                            return res
+                        end
+
+                        if getgenv().kat_sa_enabled then
+                            local char = plr.Character
+                            if char and char:FindFirstChildOfClass("Tool") then
+                                local t = getTarget(false)
+                                if t then
+                                    -- if first arg is a Ray
+                                    if typeof((...)) == "Ray" then
+                                        local ray = (...)
+                                        return oldRayCast(Ray.new(ray.Origin, t.Position - ray.Origin), select(2, ...))
+                                    end
+                                    -- otherwise assume (origin, direction, ...)
+                                    local origin, direction = ...
+                                    if typeof(origin) == "Vector3" and typeof(direction) == "Vector3" then
+                                        return oldRayCast(origin, (t.Position - origin).Unit * direction.Magnitude, select(3, ...))
+                                    end
+                                end
                             end
                         end
-                    end
-                    return oldRayCast(origin, direction, ...)
-                end
-            end
-        end
 
-        -- Hook CreateThrowEffectAsync safely (preserve original OnInvoke)
-        local ct = cm:FindFirstChild("ClientTriggers")
-        if ct then
-            local ctea = ct:FindFirstChild("CreateThrowEffectAsync")
-            if ctea and ctea:IsA("BindableFunction") then
-                local oldOnInvoke = ctea.OnInvoke
-                ctea.OnInvoke = function(self, data, __, ___)
-                    if getgenv().kat_sa_enabled and data and rawget(data, "Target") then
-                        local t = getTarget(false)
-                        if t then
-                            rawset(data, "Target", t.Position)
-                        end
+                        return oldRayCast(...)
                     end
-                    return oldOnInvoke(self, data, __, ___)
+                    hookedRayCast = true
+                else
+                    print("[KAT_SA] cf.RayCast is nil — not hookable, need diagnostic")
                 end
+            else
+                print("[KAT_SA] require CommonFunctions failed:", cf)
             end
+        else
+            print("[KAT_SA] CommonFunctions script not found in ClientMaster")
         end
     end
 end
 
-print("KAT Silent Aim loaded (no __namecall) - Wall Check:", getgenv().kat_sa_wallcheck)
+-- Do NOT touch ctea.OnInvoke (caused the read error and broke script execution)
+
+print("KAT Silent Aim loaded - hookedRayCast:", hookedRayCast, "Wall Check:", getgenv().kat_sa_wallcheck)

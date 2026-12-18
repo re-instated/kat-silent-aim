@@ -277,9 +277,10 @@ if ok and guiObj then
                                 local t = getTarget(false)
                                 if t then
                                     -- if first arg is a Ray
-                                    if typeof((...)) == "Ray" then
-                                        local ray = (...)
-                                        return oldRayCast(Ray.new(ray.Origin, t.Position - ray.Origin), select(2, ...))
+                                   local firstArg = ...
+                                   if typeof(firstArg) == "Ray" then
+                                   local ray = firstArg
+                                   return oldRayCast(Ray.new(ray.Origin, t.Position - ray.Origin), select(2, ...))
                                     end
                                     -- otherwise assume (origin, direction, ...)
                                     local origin, direction = ...

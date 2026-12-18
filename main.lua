@@ -1,4 +1,4 @@
--- KAT Silent Aim - no __namecall, no camera interference, clickable GUI
+-- KAT Silent Aim - fixed clicking/trigger, safe cf.RayCast + ctea hooks
 if not game:IsLoaded() then game.Loaded:Wait(); end
 
 local Players = game:GetService("Players")
@@ -237,68 +237,52 @@ sizeBox.FocusLost:Connect(function()
 end)
 
 -- ============================================
--- SAFE HOOKS ONLY (NO __namecall)
+-- SAFE HOOKS: NO __namecall AT ALL
 -- ============================================
-
--- Hook 1: CommonFunctions.RayCast
-do
-    local ok, guiObj = pcall(function() return plr.PlayerGui.GameUI end)
-    if ok and guiObj then
-        local cm = guiObj:FindFirstChild("ClientMaster")
-        if cm then
-            local cfScript = cm:FindFirstChild("CommonFunctions")
-            if cfScript then
-                local s, cf = pcall(require, cfScript)
-                if s and type(cf) == "table" and cf.RayCast then
-                    local old = hookfunction(cf.RayCast, newcclosure(function(origin, direction, ...)
-                        if getgenv().kat_sa_enabled then
-                            local targetPart = getTarget(true)
-                            if targetPart then
-                                return old(origin, targetPart.Position - origin, ...)
+local ok, guiObj = pcall(function() return plr.PlayerGui.GameUI end)
+if ok and guiObj then
+    local cm = guiObj:FindFirstChild("ClientMaster")
+    if cm then
+        -- Hook CommonFunctions.RayCast safely
+        local cfScript = cm:FindFirstChild("CommonFunctions")
+        if cfScript then
+            local s, cf = pcall(require, cfScript)
+            if s and type(cf) == "table" and type(cf.RayCast) == "function" then
+                local oldRayCast = cf.RayCast
+                cf.RayCast = function(origin, direction, ...)
+                    if getgenv().kat_sa_enabled then
+                        local char = plr.Character
+                        local hasTool = char and char:FindFirstChildOfClass("Tool") ~= nil
+                        if hasTool and typeof(origin) == "Vector3" and typeof(direction) == "Vector3" then
+                            local t = getTarget(false)
+                            if t then
+                                return oldRayCast(origin, (t.Position - origin).Unit * direction.Magnitude, ...)
                             end
                         end
-                        return old(origin, direction, ...)
-                    end))
-                end
-            end
-        end
-    end
-end
-
--- Hook 2: CreateThrowEffectAsync (knife throw)
-do
-    local ok, guiObj = pcall(function() return plr.PlayerGui.GameUI end)
-    if ok and guiObj then
-        local cm = guiObj:FindFirstChild("ClientMaster")
-        if cm then
-            local ct = cm:FindFirstChild("ClientTriggers")
-            if ct then
-                local ctea = ct:FindFirstChild("CreateThrowEffectAsync")
-                if ctea and ctea:IsA("BindableFunction") then
-                    ctea.OnInvoke = function(_, data, __, ___)
-                        if data and getgenv().kat_sa_enabled then
-                            local targetPart = getTarget(true)
-                            if targetPart then
-                                local s = rawget(data, "Start") or targetPart.Position
-                                local pos = targetPart.Position
-                                local r = rawset(_(rawset(data, "Target", pos), __, ___), "attackID", rawget(data, "attackID")) or {}
-                                (getrenv and getrenv() or _G).BUFFER_THROW_EFF_REPL_VALS = r
-                                local ce = plr.Character and plr.Character:FindFirstChild("ClientEvent", true)
-                                if ce then
-                                    ce:FireServer("ChargeRelease", {0.1, false, s, pos, r, rawget(data, "attackID")})
-                                    coroutine.yield()
-                                end
-                                return r
-                            end
-                        end
-                        local r = rawset(_(data, __, ___), "attackID", rawget(data, "attackID")) or {}
-                        (getrenv and getrenv() or _G).BUFFER_THROW_EFF_REPL_VALS = r
-                        return r
                     end
+                    return oldRayCast(origin, direction, ...)
+                end
+            end
+        end
+
+        -- Hook CreateThrowEffectAsync safely (preserve original OnInvoke)
+        local ct = cm:FindFirstChild("ClientTriggers")
+        if ct then
+            local ctea = ct:FindFirstChild("CreateThrowEffectAsync")
+            if ctea and ctea:IsA("BindableFunction") then
+                local oldOnInvoke = ctea.OnInvoke
+                ctea.OnInvoke = function(self, data, __, ___)
+                    if getgenv().kat_sa_enabled and data and rawget(data, "Target") then
+                        local t = getTarget(false)
+                        if t then
+                            rawset(data, "Target", t.Position)
+                        end
+                    end
+                    return oldOnInvoke(self, data, __, ___)
                 end
             end
         end
     end
 end
 
-print("KAT Silent Aim loaded (no __namecall) - Wall Check:", getgenv().kat_sa_wallcheck, "Part:", getgenv().kat_sa_part)
+print("KAT Silent Aim loaded (no __namecall) - Wall Check:", getgenv().kat_sa_wallcheck)

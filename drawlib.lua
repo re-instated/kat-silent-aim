@@ -23,7 +23,6 @@ function DrawLib.new(sFOV, tFunc, mCenter)
     self.size = sFOV or 300;
     self.func = tFunc;
     self.on = false;
-    -- Follow the mouse cursor
     self.center = false;
 
     if Drawing and cleardrawcache then
@@ -33,11 +32,11 @@ function DrawLib.new(sFOV, tFunc, mCenter)
         self.fov.Thickness = 1;
         self.fov.Transparency = 1;
         self.fov.Filled = false;
-        self.fov.NumSides = 256;
+        self.fov.NumSides = 128;
         self.fov.Visible = false;
 
         self.line = Drawing.new("Line");
-        self.line.Thickness = 2;
+        self.line.Thickness = 1.5;
         self.line.Color = Color3.new(1, 0, 0);
         self.line.Transparency = 0.5;
         self.line.Visible = false;
@@ -75,6 +74,9 @@ function DrawLib.new(sFOV, tFunc, mCenter)
         end;
     end;
 
+    local cachedTarget = nil;
+    local lastCheck = 0;
+
     self.connection = RS.RenderStepped:Connect(function()
         local pos = UIS:GetMouseLocation();
 
@@ -90,10 +92,16 @@ function DrawLib.new(sFOV, tFunc, mCenter)
                 self.fov.Visible = true;
             end;
 
+            local now = os.clock();
+            if now - lastCheck > 0.1 then
+                lastCheck = now;
+                cachedTarget = self.func(cam.CFrame.Position);
+            end;
+
             if self.line then
-                local c, cpos = self.func(cam.CFrame.Position);
-                if c or cpos then
-                    local worldPos = cpos or (c.ClassName == "Model" and c:GetPivot().Position or c.Position);
+                if cachedTarget then
+                    local c = cachedTarget;
+                    local worldPos = (c.ClassName == "Model" and c:GetPivot().Position or c.Position);
                     local p, onScreen = cam:WorldToViewportPoint(worldPos);
                     if onScreen then
                         p = Vector2.new(p.X, p.Y);
@@ -110,13 +118,14 @@ function DrawLib.new(sFOV, tFunc, mCenter)
                         end;
                         self.line.Visible = true;
                         cSet(true);
-                        return;
+                    else
+                        self.line.Visible = false;
+                        cSet(false);
                     end;
-                    self.line.Visible = false;
                 else
                     self.line.Visible = false;
+                    cSet(false);
                 end;
-                cSet(false);
             end;
         else
             if self.fov then self.fov.Visible = false; end;

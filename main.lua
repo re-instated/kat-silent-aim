@@ -1,4 +1,4 @@
--- KAT Silent Aim - complete self-contained (no external UI, no camera hook)
+-- KAT Silent Aim - no __namecall, no camera interference, clickable GUI
 if not game:IsLoaded() then game.Loaded:Wait(); end
 
 local Players = game:GetService("Players")
@@ -52,11 +52,9 @@ local function isWallBlocked(targetPart, targetChar)
     if not char or not targetPart then return false end
     local originPart = char:FindFirstChild("Head") or char:FindFirstChild("HumanoidRootPart")
     if not originPart then return false end
-
     wallParams.FilterDescendantsInstances = {char, targetChar, workspace:FindFirstChild("WorldIgnore")}
     local dir = targetPart.Position - originPart.Position
     if dir.Magnitude < 1 then return false end
-
     local result = workspace:Raycast(originPart.Position, dir, wallParams)
     if result and not result.Instance:IsDescendantOf(targetChar) then
         return true
@@ -153,7 +151,7 @@ RunService.RenderStepped:Connect(function(dt)
     end
 end)
 
--- GUI with Wall Check button
+-- GUI
 local gui = Instance.new("ScreenGui")
 gui.Name = "KAT_SA_GUI"
 gui.ResetOnSpawn = false
@@ -239,10 +237,10 @@ sizeBox.FocusLost:Connect(function()
 end)
 
 -- ============================================
--- KAT ATTACK HOOKS - NO CAMERA INTERFERENCE
+-- SAFE HOOKS ONLY (NO __namecall)
 -- ============================================
 
--- Hook 1: CommonFunctions.RayCast (KAT's attack raycast function)
+-- Hook 1: CommonFunctions.RayCast
 do
     local ok, guiObj = pcall(function() return plr.PlayerGui.GameUI end)
     if ok and guiObj then
@@ -267,7 +265,7 @@ do
     end
 end
 
--- Hook 2: CreateThrowEffectAsync for knife throw (KAT)
+-- Hook 2: CreateThrowEffectAsync (knife throw)
 do
     local ok, guiObj = pcall(function() return plr.PlayerGui.GameUI end)
     if ok and guiObj then
@@ -303,40 +301,4 @@ do
     end
 end
 
--- Hook 3: Safe __namecall for KAT damage remotes ONLY (never camera)
--- Only hooks RemoteEvents with specific KAT names, never workspace.Raycast
-if hookmetamethod then
-    local oldNamecall
-    oldNamecall = hookmetamethod(game, "__namecall", newcclosure(function(self, ...)
-        local method = getnamecallmethod()
-        if method == "FireServer" and getgenv().kat_sa_enabled and typeof(self) == "Instance" then
-            local name = self.Name:lower()
-            -- KAT DamageRequest
-            if name == "damagerequest" then
-                local args = {...}
-                local targetPart = getTarget(true)
-                if targetPart then
-                    if typeof(args[1]) == "Instance" and args[1]:IsA("BasePart") then
-                        args[1] = targetPart
-                    elseif typeof(args[1]) == "table" then
-                        local t = args[1]
-                        if t.TargetPart ~= nil then t.TargetPart = targetPart end
-                        if t.HitPart ~= nil then t.HitPart = targetPart end
-                        if t.Position ~= nil then t.Position = targetPart.Position end
-                        if t.IsHeadshot ~= nil then t.IsHeadshot = (getgenv().kat_sa_part == "Head") end
-                    end
-                    -- Only replace Vector3 if it's a hit position, not camera
-                    for i, v in ipairs(args) do
-                        if typeof(v) == "Vector3" then
-                            args[i] = targetPart.Position
-                        end
-                    end
-                    return oldNamecall(self, unpack(args))
-                end
-            end
-        end
-        return oldNamecall(self, ...)
-    end))
-end
-
-print("KAT Silent Aim loaded - Wall Check:", getgenv().kat_sa_wallcheck, "Part:", getgenv().kat_sa_part)
+print("KAT Silent Aim loaded (no __namecall) - Wall Check:", getgenv().kat_sa_wallcheck, "Part:", getgenv().kat_sa_part)

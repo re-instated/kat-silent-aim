@@ -18,7 +18,7 @@ local UIS = cloneref(game:GetService("UserInputService"));
 local plr = Players.LocalPlayer;
 local cam = workspace.CurrentCamera;
 
--- DEFAULT OFF so joining doesn't freeze your camera. Toggle in the menu.
+-- DEFAULT OFF so joining doesn't touch camera or freeze. Toggle in menu.
 getgenv().sneeky_silent_aim = false;
 getgenv().sneeky_silent_aim_part = "HumanoidRootPart";
 getgenv().sneeky_fov_size = 300;
@@ -28,7 +28,6 @@ local function resolveTargetPart(char)
     local wanted = getgenv().sneeky_silent_aim_part or "HumanoidRootPart";
     local part = char:FindFirstChild(wanted);
     if part and part:IsA("BasePart") then return part; end;
-
     for _, name in ipairs({"UpperTorso", "Torso", "HumanoidRootPart"}) do
         local p = char:FindFirstChild(name);
         if p and p:IsA("BasePart") then return p; end;
@@ -55,18 +54,12 @@ local rp = RaycastParams.new();
 rp.FilterType = Enum.RaycastFilterType.Exclude;
 rp.IgnoreWater = true;
 
-local inInternalRaycast = false;
-
 local isVisible = function(part, origin)
     local char = plr.Character;
     if not (char and part) then return false, nil; end;
     rp.FilterDescendantsInstances = {char, workspace:FindFirstChild("WorldIgnore")};
     local origin = origin or (char:FindFirstChild("Head") and char.Head.Position) or cam.CFrame.Position;
-    
-    inInternalRaycast = true;
     local result = workspace:Raycast(origin, part.Position - origin, rp);
-    inInternalRaycast = false;
-    
     if not result then return true, nil; end;
     if result.Instance:IsDescendantOf(part.Parent) then return true, result.Instance; end;
     return false, result.Instance;
@@ -121,6 +114,7 @@ pcall(function()
     loadstring(game:HttpGet(UI_URL))()(getgenv().sneeky_fov_size or 300, getTarget, false);
 end);
 
+-- HOOK 1: CommonFunctions.RayCast (game-specific, safe for camera)
 if cf and rawget(cf, "RayCast") then
     local old = clonefunction(hookfunction(rawget(cf, "RayCast"), newcclosure(function(origin, _, ...)
         if getgenv().sneeky_silent_aim then
@@ -131,6 +125,7 @@ if cf and rawget(cf, "RayCast") then
     end)));
 end;
 
+-- HOOK 2: CreateThrowEffectAsync (game-specific, safe for camera)
 if ctea then
     ctea.OnInvoke = function(_, data, __, ___)
         if data and rawget(data, "Start") and rawget(data, "Target") and getgenv().sneeky_silent_aim then
@@ -151,51 +146,6 @@ if ctea then
         (getrenv and getrenv() or _G).BUFFER_THROW_EFF_REPL_VALS = r;
         return r;
     end;
-end;
-
--- HOOK 3: Only redirect when holding a Tool (weapon), and never during our own isVisible check
-if hookmetamethod and getnamecallmethod then
-    local oldNamecall;
-    oldNamecall = hookmetamethod(game, "__namecall", newcclosure(function(self, ...)
-        local method = getnamecallmethod();
-        if not inInternalRaycast and not checkcaller() and getgenv().sneeky_silent_aim then
-            local char = plr.Character;
-            local hasTool = char and char:FindFirstChildOfClass("Tool") ~= nil;
-
-            if hasTool then
-                if method == "Raycast" and self == workspace then
-                    local args = {...};
-                    local origin, dir = args[1], args[2];
-                    if typeof(origin) == "Vector3" and typeof(dir) == "Vector3" then
-                        local camCF = cam.CFrame;
-                        local isCamRay = (origin - camCF.Position).Magnitude < 2 and dir.Unit:Dot(camCF.LookVector) > 0.95;
-                        if not isCamRay then
-                            local t = getTarget(origin);
-                            if t then
-                                args[2] = (t.Position - origin).Unit * dir.Magnitude;
-                                return oldNamecall(self, unpack(args));
-                            end;
-                        end;
-                    end;
-                elseif method == "FindPartOnRay" or method == "FindPartOnRayWithIgnoreList" or method == "FindPartOnRayWithWhitelist" then
-                    local args = {...};
-                    local ray = args[1];
-                    if typeof(ray) == "Ray" then
-                        local camCF = cam.CFrame;
-                        local isCamRay = (ray.Origin - camCF.Position).Magnitude < 2 and ray.Direction.Unit:Dot(camCF.LookVector) > 0.95;
-                        if not isCamRay then
-                            local t = getTarget(ray.Origin);
-                            if t then
-                                args[1] = Ray.new(ray.Origin, t.Position - ray.Origin);
-                                return oldNamecall(self, unpack(args));
-                            end;
-                        end;
-                    end;
-                end;
-            end;
-        end;
-        return oldNamecall(self, ...);
-    end));
 end;
 
 SG["success"]("Loaded! Silent Aim & FOV are OFF by default.\nTurn them ON in the menu.");

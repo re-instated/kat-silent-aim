@@ -1,4 +1,4 @@
--- KAT Silent Aim - fixed clicking/trigger, safe cf.RayCast + ctea hooks
+-- KAT Silent Aim - fixed cf.RayCast(origin, targetPos, maxDist, params) + preserved returns
 if not game:IsLoaded() then game.Loaded:Wait(); end
 
 local Players = game:GetService("Players")
@@ -237,7 +237,7 @@ sizeBox.FocusLost:Connect(function()
 end)
 
 -- ============================================
--- SAFE HOOKS: NO __namecall AT ALL
+-- FIXED cf.RayCast HOOK (origin, targetPos, maxDist, params)
 -- ============================================
 local hookedRayCast = false
 
@@ -249,63 +249,32 @@ if ok and guiObj then
         if cfScript then
             local s, cf = pcall(require, cfScript)
             if s and type(cf) == "table" then
-                -- List keys once so we know what's actually in CommonFunctions
-                print("[KAT_SA] CommonFunctions keys:")
-                for k, v in pairs(cf) do
-                    print("  ", k, typeof(v))
-                end
-
                 if type(cf.RayCast) == "function" then
                     local oldRayCast = cf.RayCast
-                    local printed = false
-                    cf.RayCast = function(...)
-                        if not printed then
-                            printed = true
-                            local args = {...}
-                            print("=== cf.RayCast called === nargs:", #args)
-                            for i, v in ipairs(args) do
-                                print("  arg", i, typeof(v), tostring(v))
-                            end
-                            local ok2, res = pcall(oldRayCast, ...)
-                            print("  returned:", ok2, typeof(res), tostring(res))
-                            return res
-                        end
-
+                    cf.RayCast = function(origin, targetPos, maxDist, params)
                         if getgenv().kat_sa_enabled then
                             local char = plr.Character
                             if char and char:FindFirstChildOfClass("Tool") then
                                 local t = getTarget(false)
                                 if t then
-                                    -- if first arg is a Ray
-                                   local firstArg = ...
-                                   if typeof(firstArg) == "Ray" then
-                                   local ray = firstArg
-                                   return oldRayCast(Ray.new(ray.Origin, t.Position - ray.Origin), select(2, ...))
-                                    end
-                                    -- otherwise assume (origin, direction, ...)
-                                    local origin, direction = ...
-                                    if typeof(origin) == "Vector3" and typeof(direction) == "Vector3" then
-                                        return oldRayCast(origin, (t.Position - origin).Unit * direction.Magnitude, select(3, ...))
-                                    end
+                                    -- arg2 is target world position, NOT direction
+                                    return oldRayCast(origin, t.Position, maxDist, params)
                                 end
                             end
                         end
-
-                        return oldRayCast(...)
+                        return oldRayCast(origin, targetPos, maxDist, params)
                     end
                     hookedRayCast = true
                 else
-                    print("[KAT_SA] cf.RayCast is nil — not hookable, need diagnostic")
+                    print("[KAT_SA] cf.RayCast is nil")
                 end
             else
                 print("[KAT_SA] require CommonFunctions failed:", cf)
             end
         else
-            print("[KAT_SA] CommonFunctions script not found in ClientMaster")
+            print("[KAT_SA] CommonFunctions script not found")
         end
     end
 end
-
--- Do NOT touch ctea.OnInvoke (caused the read error and broke script execution)
 
 print("KAT Silent Aim loaded - hookedRayCast:", hookedRayCast, "Wall Check:", getgenv().kat_sa_wallcheck)

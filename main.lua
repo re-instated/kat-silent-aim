@@ -1,4 +1,4 @@
--- KAT Silent Aim (clean rewrite, no camera interference)
+-- KAT Silent Aim (Clean Rewrite - No Camera Hook, Wall Check, Exact Part Targeting)
 if not game:IsLoaded() then game.Loaded:Wait(); end
 
 local Players = game:GetService("Players")
@@ -9,61 +9,108 @@ local CoreGui = game:GetService("CoreGui")
 local plr = Players.LocalPlayer
 local cam = workspace.CurrentCamera
 
--- Defaults (all OFF)
-getgenv().kat_sa_enabled = false
-getgenv().kat_sa_part = "HumanoidRootPart"
-getgenv().kat_sa_fov = 300
-getgenv().kat_sa_fov_toggle = false
+-- Defaults (OFF on load so nothing runs until toggled)
+getgenv().kat_sa_enabled = getgenv().kat_sa_enabled or false
+getgenv().kat_sa_part = getgenv().kat_sa_part or "HumanoidRootPart"
+getgenv().kat_sa_fov = getgenv().kat_sa_fov or 300
+getgenv().kat_sa_fov_toggle = getgenv().kat_sa_fov_toggle or false
+getgenv().kat_sa_wallcheck = (getgenv().kat_sa_wallcheck == nil) and true or getgenv().kat_sa_wallcheck
 
 local parts = {"Head", "Torso", "UpperTorso", "HumanoidRootPart"}
 local function nextPart()
     local cur = getgenv().kat_sa_part
     local idx = 1
-    for i, v in ipairs(parts) do if v == cur then idx = i break end end
+    for i, v in ipairs(parts) do
+        if v == cur then idx = i; break end
+    end
     idx = idx % #parts + 1
     getgenv().kat_sa_part = parts[idx]
 end
 
+-- Resolve the exact part selected by user, with R6/R15 fallbacks
 local function getPart(char)
-    local p = char:FindFirstChild(getgenv().kat_sa_part)
+    if not char then return nil end
+    local wanted = getgenv().kat_sa_part
+    local p = char:FindFirstChild(wanted)
     if p and p:IsA("BasePart") then return p end
-    for _, name in ipairs({"UpperTorso", "Torso", "HumanoidRootPart"}) do
-        local x = char:FindFirstChild(name)
-        if x and x:IsA("BasePart") then return x end
+
+    -- Fallback only if the chosen part doesn't exist on this rig
+    if wanted == "Head" then
+        return char:FindFirstChild("Head") or char.PrimaryPart
+    elseif wanted == "Torso" then
+        return char:FindFirstChild("Torso") or char:FindFirstChild("UpperTorso") or char:FindFirstChild("HumanoidRootPart")
+    elseif wanted == "UpperTorso" then
+        return char:FindFirstChild("UpperTorso") or char:FindFirstChild("Torso") or char:FindFirstChild("HumanoidRootPart")
+    else
+        return char:FindFirstChild("HumanoidRootPart") or char:FindFirstChild("UpperTorso") or char:FindFirstChild("Torso") or char.PrimaryPart
     end
-    return char.PrimaryPart
+end
+
+-- Wall check raycast params
+local wallParams = RaycastParams.new()
+wallParams.FilterType = Enum.RaycastFilterType.Exclude
+wallParams.IgnoreWater = true
+
+local function isWallBlocked(targetPart, targetChar)
+    if not getgenv().kat_sa_wallcheck then return false end
+    local char = plr.Character
+    if not char or not targetPart then return false end
+
+    local originPart = char:FindFirstChild("Head") or char:FindFirstChild("HumanoidRootPart")
+    if not originPart then return false end
+
+    wallParams.FilterDescendantsInstances = {char, targetChar, cam, workspace:FindFirstChild("WorldIgnore")}
+    local dir = targetPart.Position - originPart.Position
+    if dir.Magnitude < 1 then return false end
+
+    local result = workspace:Raycast(originPart.Position, dir, wallParams)
+    if result and not result.Instance:IsDescendantOf(targetChar) then
+        return true -- Wall is in the way
+    end
+    return false
 end
 
 -- Target cache
 local cachedTarget = nil
 local lastCheck = 0
-local function getTarget()
+
+local function getTarget(forceRefresh)
     local now = os.clock()
-    if now - lastCheck < 0.1 then return cachedTarget end
+    if not forceRefresh and (now - lastCheck < 0.08) then
+        return cachedTarget
+    end
     lastCheck = now
+
     local mouse = UserInputService:GetMouseLocation()
     local best, bestDist = nil, getgenv().kat_sa_fov
+
     for _, player in ipairs(Players:GetPlayers()) do
         if player ~= plr and player.Character then
-            local hum = player.Character:FindFirstChildOfClass("Humanoid")
-            local part = getPart(player.Character)
-            if hum and hum.Health > 0 and part then
-                local pos, onScreen = cam:WorldToViewportPoint(part.Position)
-                if onScreen then
-                    local dist = (Vector2.new(pos.X, pos.Y) - mouse).Magnitude
-                    if dist < bestDist then
-                        best = part
-                        bestDist = dist
+            local char = player.Character
+            local hum = char:FindFirstChildOfClass("Humanoid")
+            if hum and hum.Health > 0 and not char:FindFirstChildOfClass("ForceField") then
+                local part = getPart(char)
+                if part then
+                    local pos, onScreen = cam:WorldToViewportPoint(part.Position)
+                    if onScreen then
+                        local dist = (Vector2.new(pos.X, pos.Y) - mouse).Magnitude
+                        if dist < bestDist then
+                            if not isWallBlocked(part, char) then
+                                best = part
+                                bestDist = dist
+                            end
+                        end
                     end
                 end
             end
         end
     end
+
     cachedTarget = best
     return best
 end
 
--- Drawing (FOV + optional tracer)
+-- Drawing FOV + tracer
 local hasDrawing = pcall(function() local x = Drawing.new("Circle"); x:Remove() end)
 local fovCircle, tracer
 if hasDrawing then
@@ -80,11 +127,11 @@ if hasDrawing then
     tracer.Visible = false
 end
 
--- Lightweight render loop (throttled)
+-- Throttled render loop
 local renderAcc = 0
 RunService.RenderStepped:Connect(function(dt)
     renderAcc = renderAcc + dt
-    if renderAcc < 0.03 then return end -- ~30fps max for drawing
+    if renderAcc < 0.03 then return end
     renderAcc = 0
 
     local mouse = UserInputService:GetMouseLocation()
@@ -93,14 +140,18 @@ RunService.RenderStepped:Connect(function(dt)
         fovCircle.Position = mouse
         fovCircle.Radius = getgenv().kat_sa_fov
     end
+
     if tracer then
-        local t = getgenv().kat_sa_enabled and getTarget() or nil
+        local t = nil
+        if getgenv().kat_sa_enabled or getgenv().kat_sa_fov_toggle then
+            t = getTarget()
+        end
         if t then
             local pos, onScreen = cam:WorldToViewportPoint(t.Position)
             if onScreen then
                 tracer.From = mouse
                 tracer.To = Vector2.new(pos.X, pos.Y)
-                tracer.Visible = true
+                tracer.Visible = getgenv().kat_sa_fov_toggle
             else
                 tracer.Visible = false
             end
@@ -110,15 +161,15 @@ RunService.RenderStepped:Connect(function(dt)
     end
 end)
 
--- Lightweight GUI (no CanvasGroup, no per-frame redraws)
+-- Lightweight GUI
 local gui = Instance.new("ScreenGui")
 gui.Name = "KAT_SA_GUI"
 gui.ResetOnSpawn = false
 gui.Parent = (gethui and gethui()) or CoreGui
 
 local frame = Instance.new("Frame")
-frame.Size = UDim2.new(0, 220, 0, 210)
-frame.Position = UDim2.new(0, 20, 0.5, -105)
+frame.Size = UDim2.new(0, 230, 0, 250)
+frame.Position = UDim2.new(0, 20, 0.5, -125)
 frame.BackgroundColor3 = Color3.fromRGB(25, 25, 25)
 frame.BorderSizePixel = 0
 frame.Active = true
@@ -126,10 +177,10 @@ frame.Draggable = true
 frame.Parent = gui
 
 local title = Instance.new("TextLabel")
-title.Size = UDim2.new(1, 0, 0, 30)
+title.Size = UDim2.new(1, 0, 0, 28)
 title.BackgroundTransparency = 1
 title.Text = "KAT Silent Aim"
-title.TextColor3 = Color3.new(1,1,1)
+title.TextColor3 = Color3.new(1, 1, 1)
 title.TextScaled = true
 title.Parent = frame
 
@@ -137,40 +188,50 @@ local function makeBtn(y, text, color)
     local b = Instance.new("TextButton")
     b.Size = UDim2.new(0.9, 0, 0, 36)
     b.Position = UDim2.new(0.05, 0, 0, y)
-    b.BackgroundColor3 = color or Color3.fromRGB(50,50,50)
+    b.BackgroundColor3 = color or Color3.fromRGB(50, 50, 50)
     b.Text = text
-    b.TextColor3 = Color3.new(1,1,1)
+    b.TextColor3 = Color3.new(1, 1, 1)
     b.TextScaled = true
     b.Parent = frame
     return b
 end
 
-local aimBtn = makeBtn(35, "Silent Aim: OFF", Color3.fromRGB(180,50,50))
+local aimBtn = makeBtn(30, "Silent Aim: OFF", Color3.fromRGB(180, 50, 50))
 aimBtn.MouseButton1Click:Connect(function()
     getgenv().kat_sa_enabled = not getgenv().kat_sa_enabled
     aimBtn.Text = "Silent Aim: " .. (getgenv().kat_sa_enabled and "ON" or "OFF")
-    aimBtn.BackgroundColor3 = getgenv().kat_sa_enabled and Color3.fromRGB(50,180,50) or Color3.fromRGB(180,50,50)
+    aimBtn.BackgroundColor3 = getgenv().kat_sa_enabled and Color3.fromRGB(50, 180, 50) or Color3.fromRGB(180, 50, 50)
 end)
 
-local partBtn = makeBtn(75, "Part: HumanoidRootPart")
+local partBtn = makeBtn(70, "Part: " .. getgenv().kat_sa_part)
 partBtn.MouseButton1Click:Connect(function()
     nextPart()
     partBtn.Text = "Part: " .. getgenv().kat_sa_part
+    cachedTarget = nil
+    lastCheck = 0
 end)
 
-local fovBtn = makeBtn(115, "FOV: OFF", Color3.fromRGB(180,50,50))
+local fovBtn = makeBtn(110, "FOV: OFF", Color3.fromRGB(180, 50, 50))
 fovBtn.MouseButton1Click:Connect(function()
     getgenv().kat_sa_fov_toggle = not getgenv().kat_sa_fov_toggle
     fovBtn.Text = "FOV: " .. (getgenv().kat_sa_fov_toggle and "ON" or "OFF")
-    fovBtn.BackgroundColor3 = getgenv().kat_sa_fov_toggle and Color3.fromRGB(50,180,50) or Color3.fromRGB(180,50,50)
+    fovBtn.BackgroundColor3 = getgenv().kat_sa_fov_toggle and Color3.fromRGB(50, 180, 50) or Color3.fromRGB(180, 50, 50)
+end)
+
+local wallBtn = makeBtn(150, "Wall Check: " .. (getgenv().kat_sa_wallcheck and "ON" or "OFF"),
+    getgenv().kat_sa_wallcheck and Color3.fromRGB(50, 180, 50) or Color3.fromRGB(180, 50, 50))
+wallBtn.MouseButton1Click:Connect(function()
+    getgenv().kat_sa_wallcheck = not getgenv().kat_sa_wallcheck
+    wallBtn.Text = "Wall Check: " .. (getgenv().kat_sa_wallcheck and "ON" or "OFF")
+    wallBtn.BackgroundColor3 = getgenv().kat_sa_wallcheck and Color3.fromRGB(50, 180, 50) or Color3.fromRGB(180, 50, 50)
 end)
 
 local sizeBox = Instance.new("TextBox")
 sizeBox.Size = UDim2.new(0.9, 0, 0, 36)
-sizeBox.Position = UDim2.new(0.05, 0, 0, 155)
-sizeBox.BackgroundColor3 = Color3.fromRGB(50,50,50)
+sizeBox.Position = UDim2.new(0.05, 0, 0, 190)
+sizeBox.BackgroundColor3 = Color3.fromRGB(50, 50, 50)
 sizeBox.Text = "FOV: " .. tostring(getgenv().kat_sa_fov)
-sizeBox.TextColor3 = Color3.new(1,1,1)
+sizeBox.TextColor3 = Color3.new(1, 1, 1)
 sizeBox.TextScaled = true
 sizeBox.Parent = frame
 sizeBox.FocusLost:Connect(function()
@@ -183,30 +244,59 @@ sizeBox.FocusLost:Connect(function()
     end
 end)
 
--- KAT weapon hook: damage remote / raycast only when swinging/attacking.
--- We hook workspace:Raycast only if invoked from a Tool/weapon context and NEVER from camera.
+-- ============================================
+-- KAT HIT HOOKS (Never touches Camera raycasts)
+-- ============================================
+
+-- 1. Hook damage/attack RemoteEvent (KAT uses DamageRequest / weapon remotes)
 if hookmetamethod then
     local oldNamecall
     oldNamecall = hookmetamethod(game, "__namecall", newcclosure(function(self, ...)
-        if not getgenv().kat_sa_enabled then return oldNamecall(self, ...) end
+        if not getgenv().kat_sa_enabled then
+            return oldNamecall(self, ...)
+        end
         local method = getnamecallmethod()
-        if method == "Raycast" and self == workspace then
-            local args = {...}
-            local origin, dir = args[1], args[2]
-            -- Only redirect if holding a tool and origin is near character, NOT camera
-            local char = plr.Character
-            local tool = char and char:FindFirstChildOfClass("Tool")
-            if tool and typeof(origin) == "Vector3" and typeof(dir) == "Vector3" then
-                local head = char:FindFirstChild("Head")
-                local isNearChar = head and (origin - head.Position).Magnitude < 6
-                local camCF = cam.CFrame
-                local isCamRay = (origin - camCF.Position).Magnitude < 2 and dir.Unit:Dot(camCF.LookVector) > 0.95
-                if isNearChar and not isCamRay then
-                    local t = getTarget()
-                    if t then
-                        args[2] = (t.Position - origin).Unit * dir.Magnitude
-                        return oldNamecall(self, unpack(args))
+        local args = {...}
+
+        if method == "FireServer" and typeof(self) == "Instance" then
+            local name = self.Name:lower()
+
+            -- KAT DamageRequest remote (forces exact part / headshot logic)
+            if name == "damagerequest" then
+                local targetPart = getTarget(true)
+                if targetPart then
+                    -- If DamageRequest carries a part or hit position, redirect to selected part
+                    if typeof(args[1]) == "Instance" and args[1]:IsA("BasePart") then
+                        args[1] = targetPart
+                    elseif typeof(args[1]) == "table" then
+                        local t = args[1]
+                        if t.TargetPart ~= nil then t.TargetPart = targetPart end
+                        if t.HitPart ~= nil then t.HitPart = targetPart end
+                        if t.Position ~= nil then t.Position = targetPart.Position end
+                        if t.IsHeadshot ~= nil then t.IsHeadshot = (getgenv().kat_sa_part == "Head") end
                     end
+                    -- If args has a position vector, replace it
+                    for i, v in ipairs(args) do
+                        if typeof(v) == "Vector3" then
+                            args[i] = targetPart.Position
+                        end
+                    end
+                    return oldNamecall(self, unpack(args))
+                end
+            end
+
+            -- KAT knife/weapon attack remotes
+            if name:find("attack") or name:find("hit") or name:find("throw") or name:find("knife") or name:find("gun") or name:find("shoot") then
+                local targetPart = getTarget(true)
+                if targetPart then
+                    for i, v in ipairs(args) do
+                        if typeof(v) == "Vector3" then
+                            args[i] = targetPart.Position
+                        elseif typeof(v) == "CFrame" then
+                            args[i] = CFrame.new(targetPart.Position)
+                        end
+                    end
+                    return oldNamecall(self, unpack(args))
                 end
             end
         end
@@ -214,4 +304,29 @@ if hookmetamethod then
     end))
 end
 
-print("KAT Silent Aim loaded (clean version)")
+-- 2. Fallback: KAT CommonFunctions.RayCast if present (no camera impact)
+do
+    local ok, guiObj = pcall(function() return plr.PlayerGui.GameUI end)
+    if ok and guiObj then
+        local cm = guiObj:FindFirstChild("ClientMaster")
+        if cm then
+            local cfScript = cm:FindFirstChild("CommonFunctions")
+            if cfScript then
+                local s, cf = pcall(require, cfScript)
+                if s and type(cf) == "table" and cf.RayCast then
+                    local old = hookfunction(cf.RayCast, newcclosure(function(origin, direction, ...)
+                        if getgenv().kat_sa_enabled then
+                            local targetPart = getTarget(true)
+                            if targetPart then
+                                return old(origin, targetPart.Position - origin, ...)
+                            end
+                        end
+                        return old(origin, direction, ...)
+                    end))
+                end
+            end
+        end
+    end
+end
+
+print("KAT Silent Aim loaded: Wall Check=" .. tostring(getgenv().kat_sa_wallcheck))

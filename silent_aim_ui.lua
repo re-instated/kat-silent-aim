@@ -1,33 +1,19 @@
-local cloneref = cloneref or function(i: Instance) return i; end;
+local cloneref = cloneref or function(i) return i; end;
 local executor = identifyexecutor and identifyexecutor() or "Your executor";
 local _ = cloneref(game:GetService("CoreGui"));
 local hui = _:FindFirstChild("RobloxGui") or _;
 if gethui then local s, r = pcall(gethui); if s then hui = cloneref(r); end; end;
 
-local GS: GuiService = cloneref(game:GetService("GuiService"));
-local Players: Players = cloneref(game:GetService("Players"));
-local UIS: UserInputService = cloneref(game:GetService("UserInputService"));
-local LS: LocalizationService = cloneref(game:GetService("LocalizationService"));
-
+local GS = cloneref(game:GetService("GuiService"));
+local Players = cloneref(game:GetService("Players"));
+local UIS = cloneref(game:GetService("UserInputService"));
+local LS = cloneref(game:GetService("LocalizationService"));
 local plr = Players.LocalPlayer;
 local isMobile = UIS.TouchEnabled and not UIS.KeyboardEnabled and not UIS.MouseEnabled;
 
-local code = function(n: string): string
-    if crypt and crypt.base64encode then
-        return crypt.base64encode(n);
-    end;
-    return n;
-end;
-
 local get_id = loadstring(game:HttpGet("https://sneekysscripts.uk/Scripts/FOV_LIBRARY/get_id.luau"))();
-
 local SG = loadstring(game:HttpGet("https://sneekysscripts.uk/Scripts/NOTIFICATION_LIBRARY/unrestricted_main.luau"))();
-local GL = loadstring(game:HttpGet("https://sneekysscripts.uk/Scripts/GLOBAL_LISTENER_LIBRARY/main.luau"))();
--- CHANGE THIS URL to your repo's drawlib.lua:
 local Drawlib = loadstring(game:HttpGet("https://raw.githubusercontent.com/re-instated/kat-silent-aim/main/drawlib.lua"))();
-local info = loadstring(game:HttpGet("https://sneekysscripts.uk/Scripts/FOV_LIBRARY/info.luau"))();
-local discord_link = "https://discord.gg/" .. info.discord_link;
-local key = code(info.ggKey);
 
 if executor:match("Xeno", 1) or executor:match("Solara", 1) then
     SG["error"](executor .. " is not compatible with the silent aim!\nSwitch executors!");
@@ -35,35 +21,19 @@ if executor:match("Xeno", 1) or executor:match("Solara", 1) then
     return function() return; end;
 end;
 
-local translation = info.countryCodes[LS:GetCountryRegionForPlayerAsync(plr)];
-
-return function(sFOV: number, tFunc: (origin: Vector3?) -> (Model | BasePart)?, mCenter: boolean?)
+return function(sFOV, tFunc, mCenter)
     SG["info"]("Loading UI...");
-    getgenv().sneeky_fov_toggle = not getgenv()["SNEEKY'S SCRIPTS ADVANCED SETTING: HIDE MENU AND FOV ON START"];
+    getgenv().sneeky_fov_toggle = (getgenv().sneeky_fov_toggle == nil) and true or getgenv().sneeky_fov_toggle;
 
-    if getgenv()[key] then
-        if getgenv()[key]["draw_instance"] and getgenv()[key]["connections"] and getgenv()[key]["p_instance"] then
-            getgenv()[key]["draw_instance"]:terminate();
-            for _, v in next, getgenv()[key]["connections"] do v:Disconnect(); end;
-            table.clear(getgenv()[key]["connections"]);
-            getgenv()[key]["p_instance"]:Destroy();
-            table.clear(getgenv()[key]);
-            getgenv()[key] = nil;
-        else
-            plr:Kick("Don't tamper with that getgenv key. If you believe this kick a mistake please join the Discord server and report it!\nDiscord Server Link: " .. discord_link);
-        end;
-    end;
-
-    local draw = Drawlib.new(getgenv().sneeky_fov_size or sFOV, tFunc, mCenter);
+    local draw = Drawlib.new(getgenv().sneeky_fov_size or sFOV, tFunc, false);
 
     local p = Instance.new("ScreenGui", hui);
-    p.Name = code(p:GetDebugId());
+    p.Name = tostring(p:GetDebugId());
 
-    local menu = Instance.new("CanvasGroup", p)
-    menu.Name = code(menu:GetDebugId());
+    local menu = Instance.new("CanvasGroup", p);
     menu.AnchorPoint = Vector2.new(0.5, 0.5);
     menu.Position = UDim2.new(0.5, 0, 0.5, 0);
-    menu.Size = UDim2.new(0.3, 0, getgenv().sneeky_fov_size and 0.5 or 0.3, 0);
+    menu.Size = UDim2.new(0, 260, 0, 300);
     menu.BackgroundColor3 = Color3.fromRGB(25, 25, 25);
     menu.BorderMode = Enum.BorderMode.Outline;
     menu.BorderColor3 = Color3.fromRGB(50, 25, 25);
@@ -71,204 +41,111 @@ return function(sFOV: number, tFunc: (origin: Vector3?) -> (Model | BasePart)?, 
     menu.Active = true;
     menu.Draggable = true;
     menu.ClipsDescendants = true;
-    menu.Visible = getgenv().sneeky_fov_toggle;
+    menu.Visible = true;
 
-    local external_close = Instance.new("ImageButton", p)
-    external_close.Name = code(external_close:GetDebugId());
-    external_close.AnchorPoint = Vector2.new(0, 0.5);
-    external_close.Position = UDim2.new(0, 0, 0.5, 0);
-    external_close.Size = UDim2.new(0, 64, 0, 64);
-    external_close.BackgroundTransparency = 1;
-    external_close.Image = get_id("close");
-    external_close.Visible = GS.MenuIsOpen;
-
-    local top = Instance.new("Frame", menu)
-    top.Name = code(top:GetDebugId());
+    local top = Instance.new("Frame", menu);
     top.AnchorPoint = Vector2.new(0.5, 0);
     top.Position = UDim2.new(0.5, 0, 0, 0);
-    top.Size = UDim2.new(1, 0, 0.5, 0);
+    top.Size = UDim2.new(1, 0, 0, 50);
     top.BackgroundTransparency = 1;
 
     local drag = Instance.new("TextLabel", top);
-    drag.Name = code(drag:GetDebugId());
     drag.AnchorPoint = Vector2.new(0.5, 0.5);
     drag.Position = UDim2.new(0.5, 0, 0.5, 0);
-    drag.Size = UDim2.new(0.3, 0, 0.3, 0);
+    drag.Size = UDim2.new(0.8, 0, 0.6, 0);
     drag.BackgroundTransparency = 1;
     drag.TextScaled = true;
     drag.TextColor3 = Color3.new(1, 1, 1);
-    drag.Text = translation.htg or "HOLD TO DRAG";
+    drag.Text = "HOLD TO DRAG";
 
-    local logo = Instance.new("ImageButton", top)
-    logo.Name = code(logo:GetDebugId());
-    logo.Size = UDim2.new(0, 64, 0, 64);
-    logo.BackgroundTransparency = 1;
-    logo.Image = get_id("logo");
+    local closeBtn = Instance.new("TextButton", top);
+    closeBtn.AnchorPoint = Vector2.new(1, 0.5);
+    closeBtn.Position = UDim2.new(1, -5, 0.5, 0);
+    closeBtn.Size = UDim2.new(0, 40, 0, 40);
+    closeBtn.BackgroundColor3 = Color3.fromRGB(200, 50, 50);
+    closeBtn.Text = "X";
+    closeBtn.TextScaled = true;
+    closeBtn.TextColor3 = Color3.new(1, 1, 1);
+    closeBtn.MouseButton1Click:Connect(function()
+        menu.Visible = not menu.Visible;
+    end);
 
-    local internal_close = Instance.new("ImageButton", top)
-    internal_close.Name = code(internal_close:GetDebugId());
-    internal_close.AnchorPoint = Vector2.new(1, 0);
-    internal_close.Position = UDim2.new(1, 0);
-    internal_close.Size = UDim2.new(0, 64, 0, 64);
-    internal_close.BackgroundTransparency = 1;
-    internal_close.Image = get_id("close");
-
-    local bottom = Instance.new("Frame", menu)
-    bottom.Name = code(bottom:GetDebugId());
+    local bottom = Instance.new("Frame", menu);
     bottom.AnchorPoint = Vector2.new(0.5, 1);
     bottom.Position = UDim2.new(0.5, 0, 1, 0);
-    bottom.Size = UDim2.new(1, 0, 0.5, 0);
+    bottom.Size = UDim2.new(1, 0, 0, 240);
     bottom.BackgroundTransparency = 1;
 
-    local link = function()
-        if setclipboard then
-            setclipboard(discord_link);
-            SG["info"]("Discord server link copied to clipboard!");
+    -- 1. SILENT AIM toggle
+    local aimBtn = Instance.new("TextButton", bottom);
+    aimBtn.Size = UDim2.new(0.9, 0, 0, 45);
+    aimBtn.Position = UDim2.new(0.05, 0, 0, 10);
+    aimBtn.TextScaled = true;
+    local function refreshAim()
+        local on = getgenv().sneeky_silent_aim;
+        aimBtn.BackgroundColor3 = on and Color3.new(0, 1, 0) or Color3.new(1, 0, 0);
+        aimBtn.Text = "SILENT AIM " .. (on and "Enabled" or "Disabled");
+    end;
+    refreshAim();
+    aimBtn.MouseButton1Click:Connect(function()
+        getgenv().sneeky_silent_aim = not getgenv().sneeky_silent_aim;
+        refreshAim();
+    end);
+
+    -- 2. SILENT AIM PART cycle button
+    local parts = {"Head", "Torso", "UpperTorso", "HumanoidRootPart"};
+    local partBtn = Instance.new("TextButton", bottom);
+    partBtn.Size = UDim2.new(0.9, 0, 0, 45);
+    partBtn.Position = UDim2.new(0.05, 0, 0, 65);
+    partBtn.BackgroundColor3 = Color3.fromRGB(40, 40, 40);
+    partBtn.TextScaled = true;
+    partBtn.TextColor3 = Color3.new(1, 1, 1);
+    local function refreshPart()
+        partBtn.Text = "SILENT AIM PART: " .. tostring(getgenv().sneeky_silent_aim_part);
+    end;
+    refreshPart();
+    partBtn.MouseButton1Click:Connect(function()
+        local cur = getgenv().sneeky_silent_aim_part;
+        local idx = 1;
+        for i, v in ipairs(parts) do if v == cur then idx = i; break; end; end;
+        idx = idx % #parts + 1;
+        getgenv().sneeky_silent_aim_part = parts[idx];
+        refreshPart();
+    end);
+
+    -- 3. FOV TOGGLE
+    local fovBtn = Instance.new("TextButton", bottom);
+    fovBtn.Size = UDim2.new(0.9, 0, 0, 45);
+    fovBtn.Position = UDim2.new(0.05, 0, 0, 120);
+    fovBtn.TextScaled = true;
+    local function refreshFov()
+        local on = getgenv().sneeky_fov_toggle;
+        fovBtn.BackgroundColor3 = on and Color3.new(0, 1, 0) or Color3.new(1, 0, 0);
+        fovBtn.Text = "FOV TOGGLE " .. (on and "Enabled" or "Disabled");
+        if on then draw:start() else draw:stop() end;
+    end;
+    refreshFov();
+    fovBtn.MouseButton1Click:Connect(function()
+        getgenv().sneeky_fov_toggle = not getgenv().sneeky_fov_toggle;
+        refreshFov();
+    end);
+
+    -- 4. FOV SIZE input
+    local sizeBox = Instance.new("TextBox", bottom);
+    sizeBox.Size = UDim2.new(0.9, 0, 0, 45);
+    sizeBox.Position = UDim2.new(0.05, 0, 0, 175);
+    sizeBox.TextScaled = true;
+    sizeBox.Text = "FOV SIZE: " .. tostring(getgenv().sneeky_fov_size or 300);
+    sizeBox.FocusLost:Connect(function()
+        local n = tonumber(sizeBox.Text:match("%d+"));
+        if n and n > 20 then
+            getgenv().sneeky_fov_size = n;
+            draw:set(n);
+            sizeBox.Text = "FOV SIZE: " .. tostring(n);
         else
-            SG["info"]("Discord server link: " .. discord_link);
+            sizeBox.Text = "FOV SIZE: " .. tostring(getgenv().sneeky_fov_size or 300);
         end;
-        loadstring(game:HttpGet("https://sneekysscripts.uk/Scripts/NOTIFICATION_LIBRARY/request.luau"))();
-    end;
-
-    local e_close = function()
-        if GS.MenuIsOpen then
-            if not menu.Visible then
-                external_close.Visible = true;
-            else
-                external_close.Visible = false;
-            end;
-        else
-            external_close.Visible = false;
-        end;
-    end;
-
-    local i_close = function()
-        menu.Visible = not menu.Visible;
-
-        if not menu.Visible then
-            SG["info"]("UI Menu closed, enter the escape menu and press the X button on the left to reopen the UI Menu.");
-
-            if GS.MenuIsOpen then
-                external_close.Visible = true;
-            end;
-        else
-            external_close.Visible = false;
-        end;
-    end;
-
-    getgenv()[key] = {
-        ["draw_instance"] = draw,
-        ["connections"] = {
-            GS.MenuOpened:Connect(e_close),
-            GS.MenuClosed:Connect(e_close),
-            external_close.MouseButton1Up:Connect(i_close),
-            logo.MouseButton1Up:Connect(link),
-            internal_close.MouseButton1Up:Connect(i_close),
-            external_close.TouchTap:Connect(i_close),
-            logo.TouchTap:Connect(link),
-            internal_close.TouchTap:Connect(i_close)
-        },
-        ["p_instance"] = p
-    };
-
-    local configs = {};
-    for k: string, v: any in next, getgenv() do
-        if type(k) == "string" and k:find("sneeky_", 1, true) then
-            local t = type(v);
-            -- #"sneeky_" == 7
-            local trimmed = k:sub(8):gsub("_", " "):upper();
-            if t == "boolean" then
-                local toggle = Instance.new("TextButton");
-                toggle.Name = code(toggle:GetDebugId());
-                toggle.AnchorPoint = Vector2.new(0.5, 0.5);
-                toggle.BackgroundColor3 = v and Color3.new(0, 1, 0) or Color3.new(1, 0, 0);
-                toggle.TextScaled = true;
-                toggle.Text = v and (trimmed .. " " .. translation.enabled) or (trimmed .. " " .. translation.disabled);
-                do
-                    local signal = GL.new(k);
-                    getgenv()[key]["connections"][#getgenv()[key]["connections"]+1] = signal:Connect(function(nv)
-                        toggle.BackgroundColor3 = nv and Color3.new(0, 1, 0) or Color3.new(1, 0, 0);
-                        toggle.Text = nv and (trimmed .. " " .. translation.enabled) or (trimmed .. " " .. translation.disabled);
-                        if k == "sneeky_fov_toggle" and typeof(nv) == "boolean" then
-                            if nv then
-                                draw:start();
-                            else
-                                draw:stop();
-                            end;
-                        end;
-                    end);
-                    local _toggle = function()
-                        getgenv()[k] = not getgenv()[k];
-                    end;
-                    getgenv()[key]["connections"][#getgenv()[key]["connections"]+1] = toggle.TouchTap:Connect(_toggle);
-                    getgenv()[key]["connections"][#getgenv()[key]["connections"]+1] = toggle.MouseButton1Up:Connect(_toggle);
-                end;
-                configs[#configs+1] = toggle;
-            elseif t == "number" or t == "string" then
-                if k == "sneeky_silent_aim_part" then
-                    local parts = {"Head", "Torso", "UpperTorso", "HumanoidRootPart"};
-                    local idx = 1;
-                    for i, pt in ipairs(parts) do
-                        if pt == v then idx = i; break; end;
-                    end;
-                    local btn = Instance.new("TextButton");
-                    btn.Name = code(btn:GetDebugId());
-                    btn.AnchorPoint = Vector2.new(0.5, 0.5);
-                    btn.BackgroundColor3 = Color3.fromRGB(40, 40, 40);
-                    btn.TextScaled = true;
-                    btn.TextColor3 = Color3.new(1, 1, 1);
-                    btn.Text = "SILENT AIM PART: " .. parts[idx];
-                    local function cycle()
-                        idx = idx % #parts + 1;
-                        getgenv()[k] = parts[idx];
-                        btn.Text = "SILENT AIM PART: " .. parts[idx];
-                    end;
-                    getgenv()[key]["connections"][#getgenv()[key]["connections"]+1] = btn.MouseButton1Up:Connect(cycle);
-                    getgenv()[key]["connections"][#getgenv()[key]["connections"]+1] = btn.TouchTap:Connect(cycle);
-                    configs[#configs+1] = btn;
-                else
-                    local adjuster = Instance.new("TextBox");
-                    adjuster.Name = code(adjuster:GetDebugId());
-                    adjuster.AnchorPoint = Vector2.new(0.5, 0.5);
-                    adjuster.BorderMode = Enum.BorderMode.Outline;
-                    adjuster.BorderColor3 = Color3.new(1, 1, 1);
-                    adjuster.BorderSizePixel = 5;
-                    adjuster.BackgroundTransparency = 1;
-                    adjuster.TextScaled = true;
-                    adjuster.TextColor3 = Color3.new(1, 1, 1);
-                    adjuster.PlaceholderText = "Enter " .. trimmed .. "...";
-                    adjuster.Text = trimmed .. ": " .. tostring(v);
-                    do
-                        local signal = GL.new(k);
-                        getgenv()[key]["connections"][#getgenv()[key]["connections"]+1] = signal:Connect(function(nv)
-                            if k == "sneeky_fov_size" and typeof(nv) == "number" then draw:set(nv); end;
-                            adjuster.Text = trimmed .. ": " .. tostring(nv);
-                        end);
-                        getgenv()[key]["connections"][#getgenv()[key]["connections"]+1] = adjuster.FocusLost:Connect(function(ep)
-                            if isMobile or ep then
-                                local adjustment = (t == "number" and tonumber or function(_)return _;end--[[tostring]])(adjuster.Text);
-                                if adjustment then
-                                    getgenv()[k] = adjustment;
-                                else
-                                    adjuster.Text = trimmed .. ": " .. tostring(getgenv()[k]);
-                                end;
-                            end;
-                        end);
-                    end;
-                    configs[#configs+1] = adjuster;
-                end;
-            end;
-        end;
-    end;
-
-    local size = 1/#configs;
-    local pos = size/2;
-    for _, v in next, configs do
-        v.Size = UDim2.new(1, 0, size, 0);
-        v.Position = UDim2.new(0.5, 0, pos, 0);
-        pos+=size;
-        v.Parent = bottom;
-    end;
+    end);
 
     if getgenv().sneeky_fov_toggle then draw:start(); end;
 end;

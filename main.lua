@@ -18,11 +18,11 @@ local UIS = cloneref(game:GetService("UserInputService"));
 local plr = Players.LocalPlayer;
 local cam = workspace.CurrentCamera;
 
--- Force all default keys into getgenv BEFORE UI loads
-getgenv().sneeky_silent_aim = true;
+-- DEFAULT OFF so joining doesn't freeze your camera. Toggle in the menu.
+getgenv().sneeky_silent_aim = false;
 getgenv().sneeky_silent_aim_part = "HumanoidRootPart";
 getgenv().sneeky_fov_size = 300;
-getgenv().sneeky_fov_toggle = true;
+getgenv().sneeky_fov_toggle = false;
 
 local function resolveTargetPart(char)
     local wanted = getgenv().sneeky_silent_aim_part or "HumanoidRootPart";
@@ -55,18 +55,33 @@ local rp = RaycastParams.new();
 rp.FilterType = Enum.RaycastFilterType.Exclude;
 rp.IgnoreWater = true;
 
+local inInternalRaycast = false;
+
 local isVisible = function(part, origin)
     local char = plr.Character;
     if not (char and part) then return false, nil; end;
     rp.FilterDescendantsInstances = {char, workspace:FindFirstChild("WorldIgnore")};
     local origin = origin or (char:FindFirstChild("Head") and char.Head.Position) or cam.CFrame.Position;
+    
+    inInternalRaycast = true;
     local result = workspace:Raycast(origin, part.Position - origin, rp);
+    inInternalRaycast = false;
+    
     if not result then return true, nil; end;
     if result.Instance:IsDescendantOf(part.Parent) then return true, result.Instance; end;
     return false, result.Instance;
 end;
 
+local cachedTarget = nil;
+local lastCache = 0;
+
 local getTarget = function(origin)
+    local now = os.clock();
+    if now - lastCache < 0.1 then
+        return cachedTarget;
+    end;
+    lastCache = now;
+
     local cPart, cDistance = nil, getgenv().sneeky_fov_size or 300;
     local cam = workspace.CurrentCamera;
     local mousePos = UIS:GetMouseLocation();
@@ -90,13 +105,14 @@ local getTarget = function(origin)
         end;
         if nTPart then tPart = nTPart; end;
 
-        -- Measure distance from mouse cursor
         local distance = (Vector2.new(pos.X, pos.Y) - mousePos).Magnitude;
         if distance < cDistance then
             cPart = tPart;
             cDistance = distance;
         end;
     end;
+
+    cachedTarget = cPart;
     return cPart;
 end;
 
@@ -137,36 +153,42 @@ if ctea then
     end;
 end;
 
+-- HOOK 3: Only redirect when holding a Tool (weapon), and never during our own isVisible check
 if hookmetamethod and getnamecallmethod then
     local oldNamecall;
     oldNamecall = hookmetamethod(game, "__namecall", newcclosure(function(self, ...)
         local method = getnamecallmethod();
-        if not checkcaller() and getgenv().sneeky_silent_aim then
-            if method == "Raycast" and self == workspace then
-                local args = {...};
-                local origin, dir = args[1], args[2];
-                if typeof(origin) == "Vector3" and typeof(dir) == "Vector3" then
-                    local camCF = cam.CFrame;
-                    local isCamRay = (origin - camCF.Position).Magnitude < 2 and dir.Unit:Dot(camCF.LookVector) > 0.95;
-                    if not isCamRay then
-                        local t = getTarget(origin);
-                        if t then
-                            args[2] = (t.Position - origin).Unit * dir.Magnitude;
-                            return oldNamecall(self, unpack(args));
+        if not inInternalRaycast and not checkcaller() and getgenv().sneeky_silent_aim then
+            local char = plr.Character;
+            local hasTool = char and char:FindFirstChildOfClass("Tool") ~= nil;
+
+            if hasTool then
+                if method == "Raycast" and self == workspace then
+                    local args = {...};
+                    local origin, dir = args[1], args[2];
+                    if typeof(origin) == "Vector3" and typeof(dir) == "Vector3" then
+                        local camCF = cam.CFrame;
+                        local isCamRay = (origin - camCF.Position).Magnitude < 2 and dir.Unit:Dot(camCF.LookVector) > 0.95;
+                        if not isCamRay then
+                            local t = getTarget(origin);
+                            if t then
+                                args[2] = (t.Position - origin).Unit * dir.Magnitude;
+                                return oldNamecall(self, unpack(args));
+                            end;
                         end;
                     end;
-                end;
-            elseif method == "FindPartOnRay" or method == "FindPartOnRayWithIgnoreList" or method == "FindPartOnRayWithWhitelist" then
-                local args = {...};
-                local ray = args[1];
-                if typeof(ray) == "Ray" then
-                    local camCF = cam.CFrame;
-                    local isCamRay = (ray.Origin - camCF.Position).Magnitude < 2 and ray.Direction.Unit:Dot(camCF.LookVector) > 0.95;
-                    if not isCamRay then
-                        local t = getTarget(ray.Origin);
-                        if t then
-                            args[1] = Ray.new(ray.Origin, t.Position - ray.Origin);
-                            return oldNamecall(self, unpack(args));
+                elseif method == "FindPartOnRay" or method == "FindPartOnRayWithIgnoreList" or method == "FindPartOnRayWithWhitelist" then
+                    local args = {...};
+                    local ray = args[1];
+                    if typeof(ray) == "Ray" then
+                        local camCF = cam.CFrame;
+                        local isCamRay = (ray.Origin - camCF.Position).Magnitude < 2 and ray.Direction.Unit:Dot(camCF.LookVector) > 0.95;
+                        if not isCamRay then
+                            local t = getTarget(ray.Origin);
+                            if t then
+                                args[1] = Ray.new(ray.Origin, t.Position - ray.Origin);
+                                return oldNamecall(self, unpack(args));
+                            end;
                         end;
                     end;
                 end;
@@ -176,4 +198,4 @@ if hookmetamethod and getnamecallmethod then
     end));
 end;
 
-SG["success"]("Silent aim executed!\nTarget part: " .. tostring(getgenv().sneeky_silent_aim_part) .. "\nFOV follows mouse.");
+SG["success"]("Loaded! Silent Aim & FOV are OFF by default.\nTurn them ON in the menu.");

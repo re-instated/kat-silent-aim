@@ -4,6 +4,7 @@ local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 local CoreGui = game:GetService("CoreGui")
+local VIM = game:GetService("VirtualInputManager")
 
 local plr = Players.LocalPlayer
 local cam = workspace.CurrentCamera
@@ -28,7 +29,6 @@ local function nextPart()
     getgenv().kat_sa_part = parts[idx]
 end
 
--- pick the part we want to hit, fallback if rig is R6/R15 mismatch
 local function getPart(char)
     if not char then return nil end
     local wanted = getgenv().kat_sa_part
@@ -50,7 +50,6 @@ local wallParams = RaycastParams.new()
 wallParams.FilterType = Enum.RaycastFilterType.Exclude
 wallParams.IgnoreWater = true
 
--- wall check: if chosen part is blocked, try torso too so we don't miss gap shots
 local function isWallBlocked(targetPart, targetChar, origin)
     if not getgenv().kat_sa_wallcheck or getgenv().kat_sa_rage then return false end
     local char = plr.Character
@@ -140,8 +139,9 @@ if hasDrawing then
     tracerLine.Visible = false
 end
 
--- ragebot auto click every 50ms
+-- ragebot auto fire using real mouse input
 local fireAcc = 0
+local holding = false
 RunService.RenderStepped:Connect(function(dt)
     fireAcc = fireAcc + dt
     if fireAcc < 0.05 then return end
@@ -151,14 +151,29 @@ RunService.RenderStepped:Connect(function(dt)
         local t = getTarget(true)
         if t then
             local char = plr.Character
-            if char then
-                local tool = char:FindFirstChildOfClass("Tool")
-                if tool then
+            local tool = char and char:FindFirstChildOfClass("Tool")
+            if tool then
+                -- simulate real click / hold
+                if mouse1click then
+                    pcall(mouse1click)
+                elseif mouse1press and mouse1release then
+                    pcall(mouse1press)
+                    task.wait(0.02)
+                    pcall(mouse1release)
+                else
                     pcall(function()
-                        tool:Activate()
+                        VIM:SendMouseButtonEvent(0, 0, 0, true, game, 1)
+                        task.wait(0.02)
+                        VIM:SendMouseButtonEvent(0, 0, 0, false, game, 1)
                     end)
                 end
+                pcall(function() tool:Activate() end)
             end
+        end
+    else
+        if holding and mouse1release then
+            pcall(mouse1release)
+            holding = false
         end
     end
 end)
@@ -319,7 +334,6 @@ if ok and guiObj then
                                     local t = getTarget(true, origin)
                                     if t then
                                         local aimPos = t.Position
-                                        -- drop aim point a bit so we hit body instead of head
                                         if getgenv().kat_sa_part == "HumanoidRootPart" or getgenv().kat_sa_part == "Torso" then
                                             aimPos = aimPos - Vector3.new(0, 0.4, 0)
                                         end

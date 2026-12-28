@@ -139,14 +139,14 @@ if hasDrawing then
     tracerLine.Visible = false
 end
 
--- triggerbot auto click when target is on crosshair/mouse
+-- triggerbot: fires real click when target is in FOV, independent of silent aim
 local fireAcc = 0
 RunService.RenderStepped:Connect(function(dt)
     fireAcc = fireAcc + dt
     if fireAcc < 0.05 then return end
     fireAcc = 0
 
-    if getgenv().kat_sa_trigger and getgenv().kat_sa_enabled then
+    if getgenv().kat_sa_trigger then
         local t = getTarget(true)
         if t then
             local char = plr.Character

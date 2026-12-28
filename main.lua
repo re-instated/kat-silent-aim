@@ -15,7 +15,7 @@ getgenv().kat_sa_part = getgenv().kat_sa_part or "HumanoidRootPart"
 getgenv().kat_sa_fov = getgenv().kat_sa_fov or 300
 getgenv().kat_sa_fov_toggle = getgenv().kat_sa_fov_toggle or false
 getgenv().kat_sa_wallcheck = (getgenv().kat_sa_wallcheck == nil) and true or getgenv().kat_sa_wallcheck
-getgenv().kat_sa_rage = getgenv().kat_sa_rage or false
+getgenv().kat_sa_trigger = getgenv().kat_sa_trigger or false
 
 local parts = {"Head", "Torso", "UpperTorso", "HumanoidRootPart"}
 
@@ -51,7 +51,7 @@ wallParams.FilterType = Enum.RaycastFilterType.Exclude
 wallParams.IgnoreWater = true
 
 local function isWallBlocked(targetPart, targetChar, origin)
-    if not getgenv().kat_sa_wallcheck or getgenv().kat_sa_rage then return false end
+    if not getgenv().kat_sa_wallcheck then return false end
     local char = plr.Character
     if not char or not targetPart or not targetChar then return false end
 
@@ -92,18 +92,18 @@ local function getTarget(forceRefresh, origin)
     lastCheck = now
 
     local mouse = UserInputService:GetMouseLocation()
-    local best, bestDist = nil, (getgenv().kat_sa_rage and math.huge or getgenv().kat_sa_fov)
+    local best, bestDist = nil, getgenv().kat_sa_fov
 
     for _, player in ipairs(Players:GetPlayers()) do
         if player ~= plr and player.Character then
             local char = player.Character
             local hum = char:FindFirstChildOfClass("Humanoid")
-            if hum and hum.Health > 0 and (getgenv().kat_sa_rage or not char:FindFirstChildOfClass("ForceField")) then
+            if hum and hum.Health > 0 and not char:FindFirstChildOfClass("ForceField") then
                 local part = getPart(char)
                 if part then
                     local pos, onScreen = cam:WorldToViewportPoint(part.Position)
-                    if onScreen or getgenv().kat_sa_rage then
-                        local dist = onScreen and (Vector2.new(pos.X, pos.Y) - mouse).Magnitude or 0
+                    if onScreen then
+                        local dist = (Vector2.new(pos.X, pos.Y) - mouse).Magnitude
                         if dist < bestDist then
                             if not isWallBlocked(part, char, origin) then
                                 best = part
@@ -139,21 +139,19 @@ if hasDrawing then
     tracerLine.Visible = false
 end
 
--- ragebot auto fire using real mouse input
+-- triggerbot auto click when target is on crosshair/mouse
 local fireAcc = 0
-local holding = false
 RunService.RenderStepped:Connect(function(dt)
     fireAcc = fireAcc + dt
     if fireAcc < 0.05 then return end
     fireAcc = 0
 
-    if getgenv().kat_sa_rage and getgenv().kat_sa_enabled then
+    if getgenv().kat_sa_trigger and getgenv().kat_sa_enabled then
         local t = getTarget(true)
         if t then
             local char = plr.Character
             local tool = char and char:FindFirstChildOfClass("Tool")
             if tool then
-                -- simulate real click / hold
                 if mouse1click then
                     pcall(mouse1click)
                 elseif mouse1press and mouse1release then
@@ -169,11 +167,6 @@ RunService.RenderStepped:Connect(function(dt)
                 end
                 pcall(function() tool:Activate() end)
             end
-        end
-    else
-        if holding and mouse1release then
-            pcall(mouse1release)
-            holding = false
         end
     end
 end)
@@ -193,7 +186,7 @@ RunService.RenderStepped:Connect(function(dt)
 
     if tracerLine then
         local t = nil
-        if getgenv().kat_sa_enabled or getgenv().kat_sa_fov_toggle or getgenv().kat_sa_rage then
+        if getgenv().kat_sa_enabled or getgenv().kat_sa_fov_toggle then
             t = getTarget(true)
         end
 
@@ -283,11 +276,11 @@ wallBtn.MouseButton1Click:Connect(function()
     lastCheck = 0
 end)
 
-local rageBtn = makeBtn(190, "Ragebot: OFF", Color3.fromRGB(180, 50, 50))
-rageBtn.MouseButton1Click:Connect(function()
-    getgenv().kat_sa_rage = not getgenv().kat_sa_rage
-    rageBtn.Text = "Ragebot: " .. (getgenv().kat_sa_rage and "ON" or "OFF")
-    rageBtn.BackgroundColor3 = getgenv().kat_sa_rage and Color3.fromRGB(50, 180, 50) or Color3.fromRGB(180, 50, 50)
+local trigBtn = makeBtn(190, "Triggerbot: OFF", Color3.fromRGB(180, 50, 50))
+trigBtn.MouseButton1Click:Connect(function()
+    getgenv().kat_sa_trigger = not getgenv().kat_sa_trigger
+    trigBtn.Text = "Triggerbot: " .. (getgenv().kat_sa_trigger and "ON" or "OFF")
+    trigBtn.BackgroundColor3 = getgenv().kat_sa_trigger and Color3.fromRGB(50, 180, 50) or Color3.fromRGB(180, 50, 50)
 end)
 
 local sizeBox = Instance.new("TextBox")
@@ -351,4 +344,4 @@ if ok and guiObj then
     end
 end
 
-print("KAT Silent Aim + Ragebot loaded - hookedRayCast:", hookedRayCast)
+print("KAT Silent Aim + Triggerbot loaded - hookedRayCast:", hookedRayCast)

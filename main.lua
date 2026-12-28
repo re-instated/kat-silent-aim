@@ -5,6 +5,7 @@ local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 local CoreGui = game:GetService("CoreGui")
 local VIM = game:GetService("VirtualInputManager")
+local GuiService = game:GetService("GuiService")
 
 local plr = Players.LocalPlayer
 local cam = workspace.CurrentCamera
@@ -243,7 +244,6 @@ verLabel.TextScaled = false
 verLabel.TextSize = 12
 verLabel.Parent = frame
 
--- find current weapon in AppAgeSignalsService
 local function getActiveWeaponName()
     local aas = workspace:FindFirstChild("AppAgeSignalsService")
     if not aas then return "Gun" end
@@ -255,7 +255,33 @@ local function getActiveWeaponName()
     return "Gun"
 end
 
--- triggerbot with proper mouse hold/release
+-- check if mouse is over interactive GUI (buttons/textboxes)
+local function isMouseOverGui()
+    if UserInputService:GetFocusedTextBox() then
+        return true
+    end
+    local mouse = UserInputService:GetMouseLocation()
+    -- check own frame
+    local absPos = frame.AbsolutePosition
+    local absSize = frame.AbsoluteSize
+    if mouse.X >= absPos.X and mouse.X <= absPos.X + absSize.X and mouse.Y >= absPos.Y and mouse.Y <= absPos.Y + absSize.Y then
+        return true
+    end
+    -- check any GuiButton/TextBox under mouse
+    local ok, objs = pcall(function()
+        return GuiService:GetGuiObjectsAtPosition(mouse.X, mouse.Y)
+    end)
+    if ok and objs then
+        for _, obj in ipairs(objs) do
+            if obj:IsA("GuiButton") or obj:IsA("TextBox") then
+                return true
+            end
+        end
+    end
+    return false
+end
+
+-- triggerbot loop
 local fireAcc = 0
 RunService.RenderStepped:Connect(function(dt)
     fireAcc = fireAcc + dt
@@ -270,6 +296,11 @@ RunService.RenderStepped:Connect(function(dt)
     end
 
     if getgenv().kat_sa_trigger and t then
+        if isMouseOverGui() then
+            status.Text = status.Text .. " | GUI"
+            return
+        end
+
         local char = plr.Character
         if char and char:FindFirstChildOfClass("Humanoid") and char.Humanoid.Health > 0 then
             local mouse = UserInputService:GetMouseLocation()
@@ -287,8 +318,6 @@ RunService.RenderStepped:Connect(function(dt)
             if tool then pcall(function() tool:Activate() end) end
 
             status.Text = status.Text .. " | FIRED (" .. weapon .. ")"
-        else
-            status.Text = status.Text .. " | dead"
         end
     end
 end)

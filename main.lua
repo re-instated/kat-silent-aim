@@ -133,8 +133,8 @@ gui.ResetOnSpawn = false
 gui.Parent = (gethui and gethui()) or CoreGui
 
 local frame = Instance.new("Frame")
-frame.Size = UDim2.new(0, 230, 0, 295)
-frame.Position = UDim2.new(0, 20, 0.5, -148)
+frame.Size = UDim2.new(0, 230, 0, 286)
+frame.Position = UDim2.new(0, 20, 0.5, -143)
 frame.BackgroundColor3 = Color3.fromRGB(25, 25, 25)
 frame.BorderSizePixel = 0
 frame.Active = true
@@ -228,12 +228,13 @@ sizeBox.FocusLost:Connect(function()
 end)
 
 local verLabel = Instance.new("TextLabel")
-verLabel.Size = UDim2.new(1, 0, 0, 18)
-verLabel.Position = UDim2.new(0, 0, 0, 270)
+verLabel.Size = UDim2.new(1, 0, 0, 14)
+verLabel.Position = UDim2.new(0, 0, 0, 268)
 verLabel.BackgroundTransparency = 1
 verLabel.Text = "v2"
 verLabel.TextColor3 = Color3.fromRGB(130, 130, 130)
-verLabel.TextScaled = true
+verLabel.TextScaled = false
+verLabel.TextSize = 12
 verLabel.Parent = frame
 
 -- triggerbot loop

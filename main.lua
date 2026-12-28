@@ -1,5 +1,4 @@
--- KAT Silent Aim - improved Wall Check + Sneeky-style FOV/Target Tracer
-if not game:IsLoaded() then game.Loaded:Wait(); end
+if not game:IsLoaded() then game.Loaded:Wait() end
 
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
@@ -9,13 +8,16 @@ local CoreGui = game:GetService("CoreGui")
 local plr = Players.LocalPlayer
 local cam = workspace.CurrentCamera
 
+-- defaults
 getgenv().kat_sa_enabled = getgenv().kat_sa_enabled or false
 getgenv().kat_sa_part = getgenv().kat_sa_part or "HumanoidRootPart"
 getgenv().kat_sa_fov = getgenv().kat_sa_fov or 300
 getgenv().kat_sa_fov_toggle = getgenv().kat_sa_fov_toggle or false
 getgenv().kat_sa_wallcheck = (getgenv().kat_sa_wallcheck == nil) and true or getgenv().kat_sa_wallcheck
+getgenv().kat_sa_rage = getgenv().kat_sa_rage or false
 
 local parts = {"Head", "Torso", "UpperTorso", "HumanoidRootPart"}
+
 local function nextPart()
     local cur = getgenv().kat_sa_part
     local idx = 1
@@ -26,11 +28,13 @@ local function nextPart()
     getgenv().kat_sa_part = parts[idx]
 end
 
+-- pick the part we want to hit, fallback if rig is R6/R15 mismatch
 local function getPart(char)
     if not char then return nil end
     local wanted = getgenv().kat_sa_part
     local p = char:FindFirstChild(wanted)
     if p and p:IsA("BasePart") then return p end
+
     if wanted == "Head" then
         return char:FindFirstChild("Head") or char.PrimaryPart
     elseif wanted == "Torso" then
@@ -46,9 +50,9 @@ local wallParams = RaycastParams.new()
 wallParams.FilterType = Enum.RaycastFilterType.Exclude
 wallParams.IgnoreWater = true
 
--- Improved wall check: tests selected part + body center, excludes local/target/ignored
+-- wall check: if chosen part is blocked, try torso too so we don't miss gap shots
 local function isWallBlocked(targetPart, targetChar, origin)
-    if not getgenv().kat_sa_wallcheck then return false end
+    if not getgenv().kat_sa_wallcheck or getgenv().kat_sa_rage then return false end
     local char = plr.Character
     if not char or not targetPart or not targetChar then return false end
 
@@ -58,27 +62,20 @@ local function isWallBlocked(targetPart, targetChar, origin)
         originPos = h and h.Position or cam.CFrame.Position
     end
 
-    wallParams.FilterDescendantsInstances = {
-        char,
-        targetChar,
-        cam,
-        workspace:FindFirstChild("WorldIgnore")
-    }
+    wallParams.FilterDescendantsInstances = {char, targetChar, cam, workspace:FindFirstChild("WorldIgnore")}
 
-    -- Test selected part first
     local dir = targetPart.Position - originPos
     if dir.Magnitude < 1 then return false end
     local res = workspace:Raycast(originPos, dir, wallParams)
     if res and not res.Instance:IsDescendantOf(targetChar) then
-        -- If selected part is blocked, also check HRP/UpperTorso (sometimes limb/head is blocked but torso is visible)
         local fallback = targetChar:FindFirstChild("HumanoidRootPart") or targetChar:FindFirstChild("UpperTorso") or targetChar:FindFirstChild("Torso")
         if fallback and fallback ~= targetPart then
             local dir2 = fallback.Position - originPos
             local res2 = workspace:Raycast(originPos, dir2, wallParams)
             if res2 and not res2.Instance:IsDescendantOf(targetChar) then
-                return true -- both blocked
+                return true
             end
-            return false -- torso is visible, allow aim
+            return false
         end
         return true
     end
@@ -96,18 +93,18 @@ local function getTarget(forceRefresh, origin)
     lastCheck = now
 
     local mouse = UserInputService:GetMouseLocation()
-    local best, bestDist = nil, getgenv().kat_sa_fov
+    local best, bestDist = nil, (getgenv().kat_sa_rage and math.huge or getgenv().kat_sa_fov)
 
     for _, player in ipairs(Players:GetPlayers()) do
         if player ~= plr and player.Character then
             local char = player.Character
             local hum = char:FindFirstChildOfClass("Humanoid")
-            if hum and hum.Health > 0 and not char:FindFirstChildOfClass("ForceField") then
+            if hum and hum.Health > 0 and (getgenv().kat_sa_rage or not char:FindFirstChildOfClass("ForceField")) then
                 local part = getPart(char)
                 if part then
                     local pos, onScreen = cam:WorldToViewportPoint(part.Position)
-                    if onScreen then
-                        local dist = (Vector2.new(pos.X, pos.Y) - mouse).Magnitude
+                    if onScreen or getgenv().kat_sa_rage then
+                        local dist = onScreen and (Vector2.new(pos.X, pos.Y) - mouse).Magnitude or 0
                         if dist < bestDist then
                             if not isWallBlocked(part, char, origin) then
                                 best = part
@@ -124,11 +121,9 @@ local function getTarget(forceRefresh, origin)
     return best
 end
 
--- ============================================
--- SNEeky-STYLE FOV + TARGET TRACER
--- ============================================
+-- fov circle + tracer
 local hasDrawing = pcall(function() local x = Drawing.new("Circle"); x:Remove() end)
-local fovCircle, tracerLine, targetNameText
+local fovCircle, tracerLine
 if hasDrawing then
     fovCircle = Drawing.new("Circle")
     fovCircle.Thickness = 1.5
@@ -145,6 +140,29 @@ if hasDrawing then
     tracerLine.Visible = false
 end
 
+-- ragebot auto click every 50ms
+local fireAcc = 0
+RunService.RenderStepped:Connect(function(dt)
+    fireAcc = fireAcc + dt
+    if fireAcc < 0.05 then return end
+    fireAcc = 0
+
+    if getgenv().kat_sa_rage and getgenv().kat_sa_enabled then
+        local t = getTarget(true)
+        if t then
+            local char = plr.Character
+            if char then
+                local tool = char:FindFirstChildOfClass("Tool")
+                if tool then
+                    pcall(function()
+                        tool:Activate()
+                    end)
+                end
+            end
+        end
+    end
+end)
+
 local renderAcc = 0
 RunService.RenderStepped:Connect(function(dt)
     renderAcc = renderAcc + dt
@@ -152,7 +170,6 @@ RunService.RenderStepped:Connect(function(dt)
     renderAcc = 0
 
     local mouse = UserInputService:GetMouseLocation()
-
     if fovCircle then
         fovCircle.Visible = getgenv().kat_sa_fov_toggle
         fovCircle.Position = mouse
@@ -161,26 +178,18 @@ RunService.RenderStepped:Connect(function(dt)
 
     if tracerLine then
         local t = nil
-        if getgenv().kat_sa_enabled or getgenv().kat_sa_fov_toggle then
+        if getgenv().kat_sa_enabled or getgenv().kat_sa_fov_toggle or getgenv().kat_sa_rage then
             t = getTarget(true)
         end
 
-        if t and (getgenv().kat_sa_fov_toggle or getgenv().kat_sa_enabled) then
+        if t then
             local pos, onScreen = cam:WorldToViewportPoint(t.Position)
             if onScreen then
-                local screenPoint = Vector2.new(pos.X, pos.Y)
                 tracerLine.From = mouse
-                tracerLine.To = screenPoint
+                tracerLine.To = Vector2.new(pos.X, pos.Y)
                 tracerLine.Visible = true
-                -- Green when targeting, yellow-red otherwise (Sneeky colorSet behavior)
-                if t and t.Name == getgenv().kat_sa_part then
-                    tracerLine.Color = Color3.fromRGB(0, 255, 0)
-                else
-                    tracerLine.Color = Color3.fromRGB(255, 255, 0)
-                end
-                if fovCircle then
-                    fovCircle.Color = Color3.fromRGB(0, 255, 0)
-                end
+                tracerLine.Color = (t.Name == getgenv().kat_sa_part) and Color3.fromRGB(0, 255, 0) or Color3.fromRGB(255, 255, 0)
+                if fovCircle then fovCircle.Color = Color3.fromRGB(0, 255, 0) end
             else
                 tracerLine.Visible = false
                 if fovCircle then fovCircle.Color = Color3.fromRGB(255, 0, 0) end
@@ -192,15 +201,15 @@ RunService.RenderStepped:Connect(function(dt)
     end
 end)
 
--- GUI
+-- ui
 local gui = Instance.new("ScreenGui")
 gui.Name = "KAT_SA_GUI"
 gui.ResetOnSpawn = false
 gui.Parent = (gethui and gethui()) or CoreGui
 
 local frame = Instance.new("Frame")
-frame.Size = UDim2.new(0, 230, 0, 250)
-frame.Position = UDim2.new(0, 20, 0.5, -125)
+frame.Size = UDim2.new(0, 230, 0, 290)
+frame.Position = UDim2.new(0, 20, 0.5, -145)
 frame.BackgroundColor3 = Color3.fromRGB(25, 25, 25)
 frame.BorderSizePixel = 0
 frame.Active = true
@@ -259,9 +268,16 @@ wallBtn.MouseButton1Click:Connect(function()
     lastCheck = 0
 end)
 
+local rageBtn = makeBtn(190, "Ragebot: OFF", Color3.fromRGB(180, 50, 50))
+rageBtn.MouseButton1Click:Connect(function()
+    getgenv().kat_sa_rage = not getgenv().kat_sa_rage
+    rageBtn.Text = "Ragebot: " .. (getgenv().kat_sa_rage and "ON" or "OFF")
+    rageBtn.BackgroundColor3 = getgenv().kat_sa_rage and Color3.fromRGB(50, 180, 50) or Color3.fromRGB(180, 50, 50)
+end)
+
 local sizeBox = Instance.new("TextBox")
 sizeBox.Size = UDim2.new(0.9, 0, 0, 36)
-sizeBox.Position = UDim2.new(0.05, 0, 0, 190)
+sizeBox.Position = UDim2.new(0.05, 0, 0, 230)
 sizeBox.BackgroundColor3 = Color3.fromRGB(50, 50, 50)
 sizeBox.Text = "FOV: " .. tostring(getgenv().kat_sa_fov)
 sizeBox.TextColor3 = Color3.new(1, 1, 1)
@@ -277,11 +293,8 @@ sizeBox.FocusLost:Connect(function()
     end
 end)
 
--- ============================================
--- FIXED cf.RayCast HOOK (origin, targetPos, maxDist, params)
--- ============================================
+-- hook raycast function in kats CommonFunctions
 local hookedRayCast = false
-
 local ok, guiObj = pcall(function() return plr.PlayerGui.GameUI end)
 if ok and guiObj then
     local cm = guiObj:FindFirstChild("ClientMaster")
@@ -306,6 +319,7 @@ if ok and guiObj then
                                     local t = getTarget(true, origin)
                                     if t then
                                         local aimPos = t.Position
+                                        -- drop aim point a bit so we hit body instead of head
                                         if getgenv().kat_sa_part == "HumanoidRootPart" or getgenv().kat_sa_part == "Torso" then
                                             aimPos = aimPos - Vector3.new(0, 0.4, 0)
                                         end
@@ -317,16 +331,10 @@ if ok and guiObj then
                         return oldRayCast(origin, targetPos, maxDist, params)
                     end
                     hookedRayCast = true
-                else
-                    print("[KAT_SA] cf.RayCast is nil")
                 end
-            else
-                print("[KAT_SA] require CommonFunctions failed:", cf)
             end
-        else
-            print("[KAT_SA] CommonFunctions script not found")
         end
     end
 end
 
-print("KAT Silent Aim loaded - hookedRayCast:", hookedRayCast, "Wall Check:", getgenv().kat_sa_wallcheck)
+print("KAT Silent Aim + Ragebot loaded - hookedRayCast:", hookedRayCast)

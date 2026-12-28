@@ -237,7 +237,7 @@ verLabel.TextScaled = false
 verLabel.TextSize = 12
 verLabel.Parent = frame
 
--- triggerbot loop
+-- triggerbot loop with real mouse coords
 local fireAcc = 0
 RunService.RenderStepped:Connect(function(dt)
     fireAcc = fireAcc + dt
@@ -255,6 +255,8 @@ RunService.RenderStepped:Connect(function(dt)
         local char = plr.Character
         local tool = char and char:FindFirstChildOfClass("Tool")
         if tool then
+            local mouse = UserInputService:GetMouseLocation()
+            local mx, my = math.floor(mouse.X), math.floor(mouse.Y)
             if mouse1click then
                 pcall(mouse1click)
             elseif mouse1press and mouse1release then
@@ -263,9 +265,9 @@ RunService.RenderStepped:Connect(function(dt)
                 pcall(mouse1release)
             else
                 pcall(function()
-                    VIM:SendMouseButtonEvent(0, 0, 0, true, game, 1)
+                    VIM:SendMouseButtonEvent(mx, my, 0, true, game, 1)
                     task.wait(0.02)
-                    VIM:SendMouseButtonEvent(0, 0, 0, false, game, 1)
+                    VIM:SendMouseButtonEvent(mx, my, 0, false, game, 1)
                 end)
             end
             pcall(function() tool:Activate() end)

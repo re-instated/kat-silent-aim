@@ -126,14 +126,15 @@ if hasDrawing then
     tracerLine.Visible = false
 end
 
+-- ui
 local gui = Instance.new("ScreenGui")
 gui.Name = "KAT_SA_GUI"
 gui.ResetOnSpawn = false
 gui.Parent = (gethui and gethui()) or CoreGui
 
 local frame = Instance.new("Frame")
-frame.Size = UDim2.new(0, 230, 0, 340)
-frame.Position = UDim2.new(0, 20, 0.5, -170)
+frame.Size = UDim2.new(0, 230, 0, 295)
+frame.Position = UDim2.new(0, 20, 0.5, -148)
 frame.BackgroundColor3 = Color3.fromRGB(25, 25, 25)
 frame.BorderSizePixel = 0
 frame.Active = true
@@ -150,7 +151,7 @@ title.Parent = frame
 
 local status = Instance.new("TextLabel")
 status.Size = UDim2.new(1, 0, 0, 22)
-status.Position = UDim2.new(0, 0, 0, 28)
+status.Position = UDim2.new(0, 0, 0, 26)
 status.BackgroundTransparency = 1
 status.Text = "Target: none"
 status.TextColor3 = Color3.fromRGB(200, 200, 200)
@@ -169,14 +170,14 @@ local function makeBtn(y, text, color)
     return b
 end
 
-local aimBtn = makeBtn(55, "Silent Aim: OFF", Color3.fromRGB(180, 50, 50))
+local aimBtn = makeBtn(52, "Silent Aim: OFF", Color3.fromRGB(180, 50, 50))
 aimBtn.MouseButton1Click:Connect(function()
     getgenv().kat_sa_enabled = not getgenv().kat_sa_enabled
     aimBtn.Text = "Silent Aim: " .. (getgenv().kat_sa_enabled and "ON" or "OFF")
     aimBtn.BackgroundColor3 = getgenv().kat_sa_enabled and Color3.fromRGB(50, 180, 50) or Color3.fromRGB(180, 50, 50)
 end)
 
-local partBtn = makeBtn(93, "Part: " .. getgenv().kat_sa_part)
+local partBtn = makeBtn(88, "Part: " .. getgenv().kat_sa_part)
 partBtn.MouseButton1Click:Connect(function()
     nextPart()
     partBtn.Text = "Part: " .. getgenv().kat_sa_part
@@ -184,14 +185,14 @@ partBtn.MouseButton1Click:Connect(function()
     lastCheck = 0
 end)
 
-local fovBtn = makeBtn(131, "FOV: OFF", Color3.fromRGB(180, 50, 50))
+local fovBtn = makeBtn(124, "FOV: OFF", Color3.fromRGB(180, 50, 50))
 fovBtn.MouseButton1Click:Connect(function()
     getgenv().kat_sa_fov_toggle = not getgenv().kat_sa_fov_toggle
     fovBtn.Text = "FOV: " .. (getgenv().kat_sa_fov_toggle and "ON" or "OFF")
     fovBtn.BackgroundColor3 = getgenv().kat_sa_fov_toggle and Color3.fromRGB(50, 180, 50) or Color3.fromRGB(180, 50, 50)
 end)
 
-local wallBtn = makeBtn(169, "Wall Check: " .. (getgenv().kat_sa_wallcheck and "ON" or "OFF"),
+local wallBtn = makeBtn(160, "Wall Check: " .. (getgenv().kat_sa_wallcheck and "ON" or "OFF"),
     getgenv().kat_sa_wallcheck and Color3.fromRGB(50, 180, 50) or Color3.fromRGB(180, 50, 50))
 wallBtn.MouseButton1Click:Connect(function()
     getgenv().kat_sa_wallcheck = not getgenv().kat_sa_wallcheck
@@ -201,7 +202,7 @@ wallBtn.MouseButton1Click:Connect(function()
     lastCheck = 0
 end)
 
-local trigBtn = makeBtn(207, "Triggerbot: OFF", Color3.fromRGB(180, 50, 50))
+local trigBtn = makeBtn(196, "Triggerbot: OFF", Color3.fromRGB(180, 50, 50))
 trigBtn.MouseButton1Click:Connect(function()
     getgenv().kat_sa_trigger = not getgenv().kat_sa_trigger
     trigBtn.Text = "Triggerbot: " .. (getgenv().kat_sa_trigger and "ON" or "OFF")
@@ -210,7 +211,7 @@ end)
 
 local sizeBox = Instance.new("TextBox")
 sizeBox.Size = UDim2.new(0.9, 0, 0, 34)
-sizeBox.Position = UDim2.new(0.05, 0, 0, 245)
+sizeBox.Position = UDim2.new(0.05, 0, 0, 232)
 sizeBox.BackgroundColor3 = Color3.fromRGB(50, 50, 50)
 sizeBox.Text = "FOV: " .. tostring(getgenv().kat_sa_fov)
 sizeBox.TextColor3 = Color3.new(1, 1, 1)
@@ -228,7 +229,7 @@ end)
 
 local verLabel = Instance.new("TextLabel")
 verLabel.Size = UDim2.new(1, 0, 0, 18)
-verLabel.Position = UDim2.new(0, 0, 1, -20)
+verLabel.Position = UDim2.new(0, 0, 0, 270)
 verLabel.BackgroundTransparency = 1
 verLabel.Text = "v2"
 verLabel.TextColor3 = Color3.fromRGB(130, 130, 130)

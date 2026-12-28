@@ -56,7 +56,13 @@ local function isWallBlocked(targetPart, targetChar, origin)
         local h = char:FindFirstChild("Head") or char:FindFirstChild("HumanoidRootPart")
         originPos = h and h.Position or cam.CFrame.Position
     end
-    wallParams.FilterDescendantsInstances = {char, targetChar, cam, workspace:FindFirstChild("WorldIgnore")}
+    wallParams.FilterDescendantsInstances = {
+        char,
+        targetChar,
+        cam,
+        workspace:FindFirstChild("WorldIgnore"),
+        workspace:FindFirstChild("AppAgeSignalsService")
+    }
     local dir = targetPart.Position - originPos
     if dir.Magnitude < 1 then return false end
     local res = workspace:Raycast(originPos, dir, wallParams)
@@ -237,11 +243,23 @@ verLabel.TextScaled = false
 verLabel.TextSize = 12
 verLabel.Parent = frame
 
--- triggerbot loop with real mouse coords
+-- find current weapon in AppAgeSignalsService
+local function getActiveWeaponName()
+    local aas = workspace:FindFirstChild("AppAgeSignalsService")
+    if not aas then return "Gun" end
+    for _, child in ipairs(aas:GetChildren()) do
+        if child:FindFirstChild("ClientEvent") then
+            return child.Name
+        end
+    end
+    return "Gun"
+end
+
+-- triggerbot with proper mouse hold/release
 local fireAcc = 0
 RunService.RenderStepped:Connect(function(dt)
     fireAcc = fireAcc + dt
-    if fireAcc < 0.05 then return end
+    if fireAcc < 0.08 then return end
     fireAcc = 0
 
     local t = getTarget(true)
@@ -253,27 +271,24 @@ RunService.RenderStepped:Connect(function(dt)
 
     if getgenv().kat_sa_trigger and t then
         local char = plr.Character
-        local tool = char and char:FindFirstChildOfClass("Tool")
-        if tool then
+        if char and char:FindFirstChildOfClass("Humanoid") and char.Humanoid.Health > 0 then
             local mouse = UserInputService:GetMouseLocation()
             local mx, my = math.floor(mouse.X), math.floor(mouse.Y)
-            if mouse1click then
-                pcall(mouse1click)
-            elseif mouse1press and mouse1release then
-                pcall(mouse1press)
-                task.wait(0.02)
-                pcall(mouse1release)
-            else
-                pcall(function()
-                    VIM:SendMouseButtonEvent(mx, my, 0, true, game, 1)
-                    task.wait(0.02)
-                    VIM:SendMouseButtonEvent(mx, my, 0, false, game, 1)
-                end)
-            end
-            pcall(function() tool:Activate() end)
-            status.Text = status.Text .. " | FIRED"
+            local weapon = getActiveWeaponName()
+            local holdTime = (weapon:lower():find("knife") and 0.12) or 0.06
+
+            pcall(function()
+                VIM:SendMouseButtonEvent(mx, my, 0, true, game, 1)
+                task.wait(holdTime)
+                VIM:SendMouseButtonEvent(mx, my, 0, false, game, 1)
+            end)
+
+            local tool = char:FindFirstChildOfClass("Tool")
+            if tool then pcall(function() tool:Activate() end) end
+
+            status.Text = status.Text .. " | FIRED (" .. weapon .. ")"
         else
-            status.Text = status.Text .. " | no tool"
+            status.Text = status.Text .. " | dead"
         end
     end
 end)

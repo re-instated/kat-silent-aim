@@ -9,7 +9,6 @@ local VIM = game:GetService("VirtualInputManager")
 local plr = Players.LocalPlayer
 local cam = workspace.CurrentCamera
 
--- defaults
 getgenv().kat_sa_enabled = getgenv().kat_sa_enabled or false
 getgenv().kat_sa_part = getgenv().kat_sa_part or "HumanoidRootPart"
 getgenv().kat_sa_fov = getgenv().kat_sa_fov or 300
@@ -18,7 +17,6 @@ getgenv().kat_sa_wallcheck = (getgenv().kat_sa_wallcheck == nil) and true or get
 getgenv().kat_sa_trigger = getgenv().kat_sa_trigger or false
 
 local parts = {"Head", "Torso", "UpperTorso", "HumanoidRootPart"}
-
 local function nextPart()
     local cur = getgenv().kat_sa_part
     local idx = 1
@@ -34,7 +32,6 @@ local function getPart(char)
     local wanted = getgenv().kat_sa_part
     local p = char:FindFirstChild(wanted)
     if p and p:IsA("BasePart") then return p end
-
     if wanted == "Head" then
         return char:FindFirstChild("Head") or char.PrimaryPart
     elseif wanted == "Torso" then
@@ -54,15 +51,12 @@ local function isWallBlocked(targetPart, targetChar, origin)
     if not getgenv().kat_sa_wallcheck then return false end
     local char = plr.Character
     if not char or not targetPart or not targetChar then return false end
-
     local originPos = origin
     if typeof(originPos) ~= "Vector3" then
         local h = char:FindFirstChild("Head") or char:FindFirstChild("HumanoidRootPart")
         originPos = h and h.Position or cam.CFrame.Position
     end
-
     wallParams.FilterDescendantsInstances = {char, targetChar, cam, workspace:FindFirstChild("WorldIgnore")}
-
     local dir = targetPart.Position - originPos
     if dir.Magnitude < 1 then return false end
     local res = workspace:Raycast(originPos, dir, wallParams)
@@ -71,9 +65,7 @@ local function isWallBlocked(targetPart, targetChar, origin)
         if fallback and fallback ~= targetPart then
             local dir2 = fallback.Position - originPos
             local res2 = workspace:Raycast(originPos, dir2, wallParams)
-            if res2 and not res2.Instance:IsDescendantOf(targetChar) then
-                return true
-            end
+            if res2 and not res2.Instance:IsDescendantOf(targetChar) then return true end
             return false
         end
         return true
@@ -86,14 +78,11 @@ local lastCheck = 0
 
 local function getTarget(forceRefresh, origin)
     local now = os.clock()
-    if not forceRefresh and (now - lastCheck < 0.02) then
-        return cachedTarget
-    end
+    if not forceRefresh and (now - lastCheck < 0.02) then return cachedTarget end
     lastCheck = now
 
     local mouse = UserInputService:GetMouseLocation()
     local best, bestDist = nil, getgenv().kat_sa_fov
-
     for _, player in ipairs(Players:GetPlayers()) do
         if player ~= plr and player.Character then
             local char = player.Character
@@ -115,12 +104,10 @@ local function getTarget(forceRefresh, origin)
             end
         end
     end
-
     cachedTarget = best
     return best
 end
 
--- fov circle + tracer
 local hasDrawing = pcall(function() local x = Drawing.new("Circle"); x:Remove() end)
 local fovCircle, tracerLine
 if hasDrawing then
@@ -139,34 +126,150 @@ if hasDrawing then
     tracerLine.Visible = false
 end
 
--- triggerbot: fires real click when target is in FOV, independent of silent aim
+local gui = Instance.new("ScreenGui")
+gui.Name = "KAT_SA_GUI"
+gui.ResetOnSpawn = false
+gui.Parent = (gethui and gethui()) or CoreGui
+
+local frame = Instance.new("Frame")
+frame.Size = UDim2.new(0, 230, 0, 340)
+frame.Position = UDim2.new(0, 20, 0.5, -170)
+frame.BackgroundColor3 = Color3.fromRGB(25, 25, 25)
+frame.BorderSizePixel = 0
+frame.Active = true
+frame.Draggable = true
+frame.Parent = gui
+
+local title = Instance.new("TextLabel")
+title.Size = UDim2.new(1, 0, 0, 28)
+title.BackgroundTransparency = 1
+title.Text = "KAT Silent Aim"
+title.TextColor3 = Color3.new(1, 1, 1)
+title.TextScaled = true
+title.Parent = frame
+
+local status = Instance.new("TextLabel")
+status.Size = UDim2.new(1, 0, 0, 22)
+status.Position = UDim2.new(0, 0, 0, 28)
+status.BackgroundTransparency = 1
+status.Text = "Target: none"
+status.TextColor3 = Color3.fromRGB(200, 200, 200)
+status.TextScaled = true
+status.Parent = frame
+
+local function makeBtn(y, text, color)
+    local b = Instance.new("TextButton")
+    b.Size = UDim2.new(0.9, 0, 0, 34)
+    b.Position = UDim2.new(0.05, 0, 0, y)
+    b.BackgroundColor3 = color or Color3.fromRGB(50, 50, 50)
+    b.Text = text
+    b.TextColor3 = Color3.new(1, 1, 1)
+    b.TextScaled = true
+    b.Parent = frame
+    return b
+end
+
+local aimBtn = makeBtn(55, "Silent Aim: OFF", Color3.fromRGB(180, 50, 50))
+aimBtn.MouseButton1Click:Connect(function()
+    getgenv().kat_sa_enabled = not getgenv().kat_sa_enabled
+    aimBtn.Text = "Silent Aim: " .. (getgenv().kat_sa_enabled and "ON" or "OFF")
+    aimBtn.BackgroundColor3 = getgenv().kat_sa_enabled and Color3.fromRGB(50, 180, 50) or Color3.fromRGB(180, 50, 50)
+end)
+
+local partBtn = makeBtn(93, "Part: " .. getgenv().kat_sa_part)
+partBtn.MouseButton1Click:Connect(function()
+    nextPart()
+    partBtn.Text = "Part: " .. getgenv().kat_sa_part
+    cachedTarget = nil
+    lastCheck = 0
+end)
+
+local fovBtn = makeBtn(131, "FOV: OFF", Color3.fromRGB(180, 50, 50))
+fovBtn.MouseButton1Click:Connect(function()
+    getgenv().kat_sa_fov_toggle = not getgenv().kat_sa_fov_toggle
+    fovBtn.Text = "FOV: " .. (getgenv().kat_sa_fov_toggle and "ON" or "OFF")
+    fovBtn.BackgroundColor3 = getgenv().kat_sa_fov_toggle and Color3.fromRGB(50, 180, 50) or Color3.fromRGB(180, 50, 50)
+end)
+
+local wallBtn = makeBtn(169, "Wall Check: " .. (getgenv().kat_sa_wallcheck and "ON" or "OFF"),
+    getgenv().kat_sa_wallcheck and Color3.fromRGB(50, 180, 50) or Color3.fromRGB(180, 50, 50))
+wallBtn.MouseButton1Click:Connect(function()
+    getgenv().kat_sa_wallcheck = not getgenv().kat_sa_wallcheck
+    wallBtn.Text = "Wall Check: " .. (getgenv().kat_sa_wallcheck and "ON" or "OFF")
+    wallBtn.BackgroundColor3 = getgenv().kat_sa_wallcheck and Color3.fromRGB(50, 180, 50) or Color3.fromRGB(180, 50, 50)
+    cachedTarget = nil
+    lastCheck = 0
+end)
+
+local trigBtn = makeBtn(207, "Triggerbot: OFF", Color3.fromRGB(180, 50, 50))
+trigBtn.MouseButton1Click:Connect(function()
+    getgenv().kat_sa_trigger = not getgenv().kat_sa_trigger
+    trigBtn.Text = "Triggerbot: " .. (getgenv().kat_sa_trigger and "ON" or "OFF")
+    trigBtn.BackgroundColor3 = getgenv().kat_sa_trigger and Color3.fromRGB(50, 180, 50) or Color3.fromRGB(180, 50, 50)
+end)
+
+local sizeBox = Instance.new("TextBox")
+sizeBox.Size = UDim2.new(0.9, 0, 0, 34)
+sizeBox.Position = UDim2.new(0.05, 0, 0, 245)
+sizeBox.BackgroundColor3 = Color3.fromRGB(50, 50, 50)
+sizeBox.Text = "FOV: " .. tostring(getgenv().kat_sa_fov)
+sizeBox.TextColor3 = Color3.new(1, 1, 1)
+sizeBox.TextScaled = true
+sizeBox.Parent = frame
+sizeBox.FocusLost:Connect(function()
+    local n = tonumber(sizeBox.Text:match("%d+"))
+    if n and n >= 20 then
+        getgenv().kat_sa_fov = n
+        sizeBox.Text = "FOV: " .. n
+    else
+        sizeBox.Text = "FOV: " .. tostring(getgenv().kat_sa_fov)
+    end
+end)
+
+local verLabel = Instance.new("TextLabel")
+verLabel.Size = UDim2.new(1, 0, 0, 18)
+verLabel.Position = UDim2.new(0, 0, 1, -20)
+verLabel.BackgroundTransparency = 1
+verLabel.Text = "v2"
+verLabel.TextColor3 = Color3.fromRGB(130, 130, 130)
+verLabel.TextScaled = true
+verLabel.Parent = frame
+
+-- triggerbot loop
 local fireAcc = 0
 RunService.RenderStepped:Connect(function(dt)
     fireAcc = fireAcc + dt
     if fireAcc < 0.05 then return end
     fireAcc = 0
 
-    if getgenv().kat_sa_trigger then
-        local t = getTarget(true)
-        if t then
-            local char = plr.Character
-            local tool = char and char:FindFirstChildOfClass("Tool")
-            if tool then
-                if mouse1click then
-                    pcall(mouse1click)
-                elseif mouse1press and mouse1release then
-                    pcall(mouse1press)
+    local t = getTarget(true)
+    if t then
+        status.Text = "Target: " .. (t.Parent and t.Parent.Name or "?") .. " (" .. t.Name .. ")"
+    else
+        status.Text = "Target: none"
+    end
+
+    if getgenv().kat_sa_trigger and t then
+        local char = plr.Character
+        local tool = char and char:FindFirstChildOfClass("Tool")
+        if tool then
+            if mouse1click then
+                pcall(mouse1click)
+            elseif mouse1press and mouse1release then
+                pcall(mouse1press)
+                task.wait(0.02)
+                pcall(mouse1release)
+            else
+                pcall(function()
+                    VIM:SendMouseButtonEvent(0, 0, 0, true, game, 1)
                     task.wait(0.02)
-                    pcall(mouse1release)
-                else
-                    pcall(function()
-                        VIM:SendMouseButtonEvent(0, 0, 0, true, game, 1)
-                        task.wait(0.02)
-                        VIM:SendMouseButtonEvent(0, 0, 0, false, game, 1)
-                    end)
-                end
-                pcall(function() tool:Activate() end)
+                    VIM:SendMouseButtonEvent(0, 0, 0, false, game, 1)
+                end)
             end
+            pcall(function() tool:Activate() end)
+            status.Text = status.Text .. " | FIRED"
+        else
+            status.Text = status.Text .. " | no tool"
         end
     end
 end)
@@ -185,11 +288,7 @@ RunService.RenderStepped:Connect(function(dt)
     end
 
     if tracerLine then
-        local t = nil
-        if getgenv().kat_sa_enabled or getgenv().kat_sa_fov_toggle then
-            t = getTarget(true)
-        end
-
+        local t = getTarget(true)
         if t then
             local pos, onScreen = cam:WorldToViewportPoint(t.Position)
             if onScreen then
@@ -209,99 +308,6 @@ RunService.RenderStepped:Connect(function(dt)
     end
 end)
 
--- ui
-local gui = Instance.new("ScreenGui")
-gui.Name = "KAT_SA_GUI"
-gui.ResetOnSpawn = false
-gui.Parent = (gethui and gethui()) or CoreGui
-
-local frame = Instance.new("Frame")
-frame.Size = UDim2.new(0, 230, 0, 290)
-frame.Position = UDim2.new(0, 20, 0.5, -145)
-frame.BackgroundColor3 = Color3.fromRGB(25, 25, 25)
-frame.BorderSizePixel = 0
-frame.Active = true
-frame.Draggable = true
-frame.Parent = gui
-
-local title = Instance.new("TextLabel")
-title.Size = UDim2.new(1, 0, 0, 28)
-title.BackgroundTransparency = 1
-title.Text = "KAT Silent Aim"
-title.TextColor3 = Color3.new(1, 1, 1)
-title.TextScaled = true
-title.Parent = frame
-
-local function makeBtn(y, text, color)
-    local b = Instance.new("TextButton")
-    b.Size = UDim2.new(0.9, 0, 0, 36)
-    b.Position = UDim2.new(0.05, 0, 0, y)
-    b.BackgroundColor3 = color or Color3.fromRGB(50, 50, 50)
-    b.Text = text
-    b.TextColor3 = Color3.new(1, 1, 1)
-    b.TextScaled = true
-    b.Parent = frame
-    return b
-end
-
-local aimBtn = makeBtn(30, "Silent Aim: OFF", Color3.fromRGB(180, 50, 50))
-aimBtn.MouseButton1Click:Connect(function()
-    getgenv().kat_sa_enabled = not getgenv().kat_sa_enabled
-    aimBtn.Text = "Silent Aim: " .. (getgenv().kat_sa_enabled and "ON" or "OFF")
-    aimBtn.BackgroundColor3 = getgenv().kat_sa_enabled and Color3.fromRGB(50, 180, 50) or Color3.fromRGB(180, 50, 50)
-end)
-
-local partBtn = makeBtn(70, "Part: " .. getgenv().kat_sa_part)
-partBtn.MouseButton1Click:Connect(function()
-    nextPart()
-    partBtn.Text = "Part: " .. getgenv().kat_sa_part
-    cachedTarget = nil
-    lastCheck = 0
-end)
-
-local fovBtn = makeBtn(110, "FOV: OFF", Color3.fromRGB(180, 50, 50))
-fovBtn.MouseButton1Click:Connect(function()
-    getgenv().kat_sa_fov_toggle = not getgenv().kat_sa_fov_toggle
-    fovBtn.Text = "FOV: " .. (getgenv().kat_sa_fov_toggle and "ON" or "OFF")
-    fovBtn.BackgroundColor3 = getgenv().kat_sa_fov_toggle and Color3.fromRGB(50, 180, 50) or Color3.fromRGB(180, 50, 50)
-end)
-
-local wallBtn = makeBtn(150, "Wall Check: " .. (getgenv().kat_sa_wallcheck and "ON" or "OFF"),
-    getgenv().kat_sa_wallcheck and Color3.fromRGB(50, 180, 50) or Color3.fromRGB(180, 50, 50))
-wallBtn.MouseButton1Click:Connect(function()
-    getgenv().kat_sa_wallcheck = not getgenv().kat_sa_wallcheck
-    wallBtn.Text = "Wall Check: " .. (getgenv().kat_sa_wallcheck and "ON" or "OFF")
-    wallBtn.BackgroundColor3 = getgenv().kat_sa_wallcheck and Color3.fromRGB(50, 180, 50) or Color3.fromRGB(180, 50, 50)
-    cachedTarget = nil
-    lastCheck = 0
-end)
-
-local trigBtn = makeBtn(190, "Triggerbot: OFF", Color3.fromRGB(180, 50, 50))
-trigBtn.MouseButton1Click:Connect(function()
-    getgenv().kat_sa_trigger = not getgenv().kat_sa_trigger
-    trigBtn.Text = "Triggerbot: " .. (getgenv().kat_sa_trigger and "ON" or "OFF")
-    trigBtn.BackgroundColor3 = getgenv().kat_sa_trigger and Color3.fromRGB(50, 180, 50) or Color3.fromRGB(180, 50, 50)
-end)
-
-local sizeBox = Instance.new("TextBox")
-sizeBox.Size = UDim2.new(0.9, 0, 0, 36)
-sizeBox.Position = UDim2.new(0.05, 0, 0, 230)
-sizeBox.BackgroundColor3 = Color3.fromRGB(50, 50, 50)
-sizeBox.Text = "FOV: " .. tostring(getgenv().kat_sa_fov)
-sizeBox.TextColor3 = Color3.new(1, 1, 1)
-sizeBox.TextScaled = true
-sizeBox.Parent = frame
-sizeBox.FocusLost:Connect(function()
-    local n = tonumber(sizeBox.Text:match("%d+"))
-    if n and n >= 20 then
-        getgenv().kat_sa_fov = n
-        sizeBox.Text = "FOV: " .. n
-    else
-        sizeBox.Text = "FOV: " .. tostring(getgenv().kat_sa_fov)
-    end
-end)
-
--- hook raycast function in kats CommonFunctions
 local hookedRayCast = false
 local ok, guiObj = pcall(function() return plr.PlayerGui.GameUI end)
 if ok and guiObj then
@@ -344,4 +350,4 @@ if ok and guiObj then
     end
 end
 
-print("KAT Silent Aim + Triggerbot loaded - hookedRayCast:", hookedRayCast)
+print("[KAT_SA] v2 loaded - hookedRayCast:", hookedRayCast)
